@@ -61,3 +61,11 @@ export const brainstormIdeas = (inventory: string, request: string) =>
     system: IDEAS_SYSTEM,
     schema: IDEAS_SCHEMA,
   });
+
+/** The JSON text of `{ideas: [one revised idea]}`: an existing idea reworked per the user's feedback. */
+export const refineIdea = (inventory: string, idea: object, feedback: string) =>
+  runClaude({
+    prompt: `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}\n\nRevise this project idea:\n${JSON.stringify(idea)}\n\nMy feedback: ${feedback.trim()}\n\nReturn exactly one idea: the revised version.`,
+    system: IDEAS_SYSTEM,
+    schema: IDEAS_SCHEMA,
+  });

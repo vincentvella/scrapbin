@@ -8,7 +8,7 @@ import { join, normalize } from 'node:path';
 import * as db from '../src/lib/db';
 import { inventoryText, parseIdeas } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
-import { brainstormIdeas, identifyParts } from './claude';
+import { brainstormIdeas, identifyParts, refineIdea } from './claude';
 import { openDb } from './sqlite';
 
 const TOKEN = process.env.SCRAPBIN_TOKEN;
@@ -88,27 +88,40 @@ async function runAnalysis(id: number) {
 // Brainstorms run in the background, like scans: POST /ideas starts one and
 // answers at once; GET /ideas/jobs lists those still running and those that
 // failed (kept until dismissed, so the error can be read). A finished one saves
-// its ideas and leaves the list.
-type Brainstorm = { id: number; request: string; started_at: string; error: string | null };
+// its ideas as drafts and leaves the list. Refining an idea (POST /ideas/:id/refine)
+// is the same kind of job, with `ideaId` set and `request` holding the feedback.
+type Brainstorm = { id: number; request: string; ideaId: number | null; started_at: string; error: string | null };
 let brainstorms: Brainstorm[] = [];
 let nextBrainstorm = 1;
 
-function startBrainstorm(request: string) {
-  const job: Brainstorm = { id: nextBrainstorm++, request, started_at: new Date().toISOString(), error: null };
+function startJob(request: string, ideaId: number | null, work: () => Promise<void>) {
+  const job: Brainstorm = { id: nextBrainstorm++, request, ideaId, started_at: new Date().toISOString(), error: null };
   brainstorms.push(job);
-  void (async () => {
-    try {
-      const parts = await db.listParts(sql, '');
-      const ideas = parseIdeas(await brainstormIdeas(inventoryText(parts), request), new Set(parts.map((p) => p.id)));
-      if (!ideas.length) throw new Error('Claude came back without any usable ideas. Try again or reword the request.');
-      await db.saveIdeas(sql, request, ideas);
-      brainstorms = brainstorms.filter((j) => j.id !== job.id);
-    } catch (e) {
-      job.error = e instanceof Error ? e.message : String(e);
-    }
-  })();
+  void work().then(
+    () => (brainstorms = brainstorms.filter((j) => j.id !== job.id)),
+    (e) => (job.error = e instanceof Error ? e.message : String(e)),
+  );
   return job;
 }
+
+const startBrainstorm = (request: string) =>
+  startJob(request, null, async () => {
+    const parts = await db.listParts(sql, '');
+    const ideas = parseIdeas(await brainstormIdeas(inventoryText(parts), request), new Set(parts.map((p) => p.id)));
+    if (!ideas.length) throw new Error('Claude came back without any usable ideas. Try again or reword the request.');
+    await db.saveIdeas(sql, request, ideas);
+  });
+
+const startRefine = (id: number, feedback: string) =>
+  startJob(feedback, id, async () => {
+    const current = (await db.listIdeas(sql)).find((i) => i.id === id);
+    if (!current) throw new Error('That idea was deleted.');
+    const { id: _, request: _r, created_at: _c, saved: _s, ...idea } = current;
+    const parts = await db.listParts(sql, '');
+    const [revised] = parseIdeas(await refineIdea(inventoryText(parts), idea, feedback), new Set(parts.map((p) => p.id)));
+    if (!revised) throw new Error('Claude came back without a revised idea. Try again or reword the feedback.');
+    await db.updateIdea(sql, id, revised);
+  });
 
 // Background queue: analyze pending scans oldest first, two at a time (Claude Code handles that fine,
 // and it halves a batch's wait). A scan you open jumps the queue anyway.
@@ -211,6 +224,14 @@ const server = Bun.serve({
           const request = str(((await req.json()) as { request?: unknown }).request) ?? '';
           if (!(await db.listParts(sql, '')).length) return fail('Your inventory is empty. Scan some parts first.');
           return json(startBrainstorm(request), 202);
+        }
+        case 'POST /ideas/:id/save':
+          await db.saveIdea(sql, id);
+          return json({ ok: true });
+        case 'POST /ideas/:id/refine': {
+          const feedback = str(((await req.json()) as { feedback?: unknown }).feedback);
+          if (!feedback) return fail('Say what should change.');
+          return json(startRefine(id, feedback), 202);
         }
         case 'DELETE /ideas/:id':
           await db.deleteIdea(sql, id);

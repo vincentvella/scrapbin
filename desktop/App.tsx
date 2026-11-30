@@ -124,6 +124,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
   }, []);
 
   const inventory = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  const savedIdeas = useMemo(() => ideas.filter((i) => i.saved), [ideas]);
   const openIdea = selection?.kind === 'idea' ? ideas.find((i) => i.id === selection.id) ?? null : null;
   const needed = useMemo(() => (openIdea ? new Map(openIdea.uses.map((u) => [u.partId, u.quantity])) : null), [openIdea]);
 
@@ -169,7 +170,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
         setDragging(false);
         addPhotos(files);
       }}>
-      <ProjectsSidebar ideas={ideas} running={jobs.filter((j) => !j.error).length} newIds={newIds} selection={selection} onSelect={select} />
+      <ProjectsSidebar ideas={savedIdeas} running={jobs.filter((j) => !j.error).length} newIds={newIds} selection={selection} onSelect={select} />
 
       <View style={styles.content}>
         {!drawerOpen && (
@@ -192,9 +193,11 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             key={`i${openIdea.id}`}
             api={api}
             idea={openIdea}
+            jobs={jobs.filter((j) => j.ideaId === openIdea.id)}
             inventory={inventory}
             onOpenPart={(id) => select({ kind: 'part', id })}
-            onDeleted={backHome}
+            onChanged={() => refresh().catch(() => {})}
+            onDeleted={() => (openIdea.saved ? backHome() : select({ kind: 'brainstorm' }))}
           />
         ) : selection?.kind === 'scan' ? (
           <ScanPanel key={`s${selection.id}`} api={api} id={selection.id} photoUrl={photoUrl} onChanged={refresh} onDone={backHome} />

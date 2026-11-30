@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, DANGER, Field } from '@/components/ui';
+import { ACCENT, Button, DANGER, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea } from '@/lib/db';
@@ -38,8 +38,13 @@ export function DifficultyPill({ difficulty }: { difficulty: SavedIdea['difficul
   );
 }
 
-/** A brainstorm the server is running (or that failed; then `error` says why). */
-export type BrainstormJob = { id: number; request: string; started_at: string; error: string | null };
+/** A brainstorm the server is running (or that failed; then `error` says why). With `ideaId` it's refining that idea and `request` is the feedback. */
+export type BrainstormJob = { id: number; request: string; ideaId: number | null; started_at: string; error: string | null };
+
+const startRefine = (api: Api, id: number, feedback: string) => api(`/ideas/${id}/refine`, { method: 'POST', body: { feedback } });
+const saveIdea = (api: Api, id: number) => api(`/ideas/${id}/save`, { method: 'POST' });
+const deleteIdea = (api: Api, id: number) => api(`/ideas/${id}`, { method: 'DELETE' });
+const complain = (title: string) => (e: unknown) => Alert.alert(title, e instanceof Error ? e.message : String(e));
 
 type BrainstormProps = {
   api: Api;
@@ -80,9 +85,27 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
     onChanged();
   }
 
+  async function retry(j: BrainstormJob) {
+    await dismiss(j.id);
+    if (j.ideaId === null) return start(j.request);
+    await startRefine(api, j.ideaId, j.request).catch(complain('Could not start refining'));
+    onChanged();
+  }
+
+  const act = (p: Promise<unknown>, title: string) => p.then(onChanged, complain(title));
+  const discardAll = () =>
+    Alert.alert(`Discard ${drafts.length} unsaved ${drafts.length === 1 ? 'idea' : 'ideas'}?`, 'Saved ideas are not touched.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => act(Promise.all(drafts.map((d) => deleteIdea(api, d.id))), 'Could not discard') },
+    ]);
+
+  const label = (j: BrainstormJob) => {
+    if (j.ideaId === null) return `Brainstorm${j.request ? ` “${j.request}”` : ''}`;
+    return `Refining “${ideas.find((i) => i.id === j.ideaId)?.title ?? 'an idea'}” (${j.request})`;
+  };
   const running = jobs.filter((j) => !j.error);
   const failed = jobs.filter((j) => j.error);
-  const fresh = ideas.filter((i) => newIds.has(i.id));
+  const drafts = ideas.filter((i) => !i.saved);
 
   return (
     <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -91,7 +114,8 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
       </ThemedText>
       <ThemedText themeColor="textSecondary">
         Claude Code reads your whole inventory and suggests projects you can build with it, with up to three cheap extras to buy
-        and build steps. It runs in the background, so carry on while it works; new ideas appear in the sidebar.
+        and build steps. It runs in the background, so carry on while it works. Save the ideas you like; open one to give
+        feedback and have Claude rework it.
       </ThemedText>
       <View style={styles.ask}>
         <Field
@@ -109,7 +133,7 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
         <View key={j.id} style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
           <ActivityIndicator />
           <ThemedText type="small" style={styles.flex}>
-            Brainstorming{j.request ? ` “${j.request}”` : ''}… {since(j.started_at)} so far (usually a minute or two)
+            {j.ideaId === null ? label(j).replace('Brainstorm', 'Brainstorming') : label(j)}… {since(j.started_at)} so far (usually a minute or two)
           </ThemedText>
         </View>
       ))}
@@ -117,44 +141,53 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
         <View key={j.id} style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
           <View style={styles.flex}>
             <ThemedText type="small" style={{ color: DANGER }}>
-              Brainstorm{j.request ? ` “${j.request}”` : ''} failed: {j.error}
+              {label(j)} failed: {j.error}
             </ThemedText>
           </View>
           <Button
             title="Retry"
             kind="secondary"
             size="small"
-            onPress={() => {
-              dismiss(j.id);
-              start(j.request);
-            }}
+            onPress={() => retry(j)}
           />
           <Button title="Dismiss" kind="secondary" size="small" onPress={() => dismiss(j.id)} />
         </View>
       ))}
 
-      {fresh.length > 0 && (
+      {drafts.length > 0 && (
         <View style={styles.gap}>
-          <ThemedText type="smallBold">New ideas</ThemedText>
-          {fresh.map((idea) => (
-            <Pressable
-              key={idea.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Open idea ${idea.title}`}
-              onPress={() => onOpenIdea(idea.id)}
-              onAccessibilityTap={() => onOpenIdea(idea.id)}
-              style={({ pressed }) => [styles.card, { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>
-              <View style={styles.titleLine}>
-                <ThemedText type="smallBold" style={styles.cardTitle}>
-                  {idea.title}
+          <View style={styles.inline}>
+            <ThemedText type="smallBold" style={styles.flex}>
+              Unsaved ideas ({drafts.length})
+            </ThemedText>
+            <Button title="Discard all" kind="secondary" size="small" onPress={discardAll} />
+          </View>
+          {drafts.map((idea) => (
+            <View key={idea.id} style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open idea ${idea.title}`}
+                onPress={() => onOpenIdea(idea.id)}
+                onAccessibilityTap={() => onOpenIdea(idea.id)}
+                style={({ pressed }) => [styles.gapSmall, { opacity: pressed ? 0.7 : 1 }]}>
+                <View style={styles.titleLine}>
+                  {newIds.has(idea.id) && <View accessibilityLabel="new" style={[styles.newDot, { backgroundColor: ACCENT }]} />}
+                  <ThemedText type="smallBold" style={styles.cardTitle}>
+                    {idea.title}
+                  </ThemedText>
+                  <DifficultyPill difficulty={idea.difficulty} />
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {ideaFacts(idea, inventory)}
                 </ThemedText>
-                <DifficultyPill difficulty={idea.difficulty} />
+                <ThemedText>{idea.summary}</ThemedText>
+              </Pressable>
+              <View style={styles.cardActions}>
+                <Button title="Save" size="small" onPress={() => act(saveIdea(api, idea.id), 'Could not save')} />
+                <Button title="Refine…" kind="secondary" size="small" onPress={() => onOpenIdea(idea.id)} />
+                <Button title="Discard" kind="secondary" size="small" onPress={() => act(deleteIdea(api, idea.id), 'Could not discard')} />
               </View>
-              <ThemedText type="small" themeColor="textSecondary">
-                {ideaFacts(idea, inventory)}
-              </ThemedText>
-              <ThemedText>{idea.summary}</ThemedText>
-            </Pressable>
+            </View>
           ))}
         </View>
       )}
@@ -162,22 +195,44 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
   );
 }
 
-type DetailProps = { api: Api; idea: SavedIdea; inventory: Map<number, Part>; onOpenPart: (id: number) => void; onDeleted: () => void };
+type DetailProps = {
+  api: Api;
+  idea: SavedIdea;
+  /** Refine jobs for this idea. */
+  jobs: BrainstormJob[];
+  inventory: Map<number, Part>;
+  onOpenPart: (id: number) => void;
+  onChanged: () => void;
+  onDeleted: () => void;
+};
 
-/** One saved idea, in full: what it uses from the inventory, what to buy, how to build it. */
-export function IdeaDetail({ api, idea, inventory, onOpenPart, onDeleted }: DetailProps) {
+/** One idea, in full: what it uses from the inventory, what to buy, how to build it. Save it if it's a draft, or ask Claude to rework it. */
+export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, onDeleted }: DetailProps) {
   const theme = useTheme();
   const short = shortCount(idea, inventory);
+  const [feedback, setFeedback] = useState('');
+  const refining = jobs.find((j) => !j.error);
+  const failed = jobs.filter((j) => j.error);
 
   function remove() {
+    if (!idea.saved) return deleteIdea(api, idea.id).then(onDeleted, complain('Could not discard'));
     Alert.alert(`Delete “${idea.title}”?`, 'The idea is removed. Your parts are not touched.', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => api(`/ideas/${idea.id}`, { method: 'DELETE' }).then(onDeleted, (e) => Alert.alert('Could not delete', String(e?.message ?? e))),
-      },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteIdea(api, idea.id).then(onDeleted, complain('Could not delete')) },
     ]);
+  }
+
+  function refine() {
+    if (!feedback.trim()) return;
+    startRefine(api, idea.id, feedback).then(() => {
+      setFeedback('');
+      onChanged();
+    }, complain('Could not start refining'));
+  }
+
+  async function dismiss(id: number) {
+    await api(`/ideas/jobs/${id}`, { method: 'DELETE' }).catch(() => {});
+    onChanged();
   }
 
   return (
@@ -195,6 +250,46 @@ export function IdeaDetail({ api, idea, inventory, onOpenPart, onDeleted }: Deta
         </ThemedText>
       </View>
       <ThemedText>{idea.summary}</ThemedText>
+      {!idea.saved && (
+        <View style={styles.inline}>
+          <Button title="Save idea" onPress={() => saveIdea(api, idea.id).then(onChanged, complain('Could not save'))} />
+          <ThemedText type="small" themeColor="textSecondary">
+            Not saved yet: it stays with the brainstorm until you save or discard it.
+          </ThemedText>
+        </View>
+      )}
+
+      <View style={styles.gap}>
+        <ThemedText type="smallBold">Refine</ThemedText>
+        {refining ? (
+          <View style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
+            <ActivityIndicator />
+            <ThemedText type="small" style={styles.flex}>
+              Reworking it for “{refining.request}”… {since(refining.started_at)} so far
+            </ThemedText>
+          </View>
+        ) : (
+          <View style={styles.ask}>
+            <Field
+              accessibilityLabel="What should change"
+              placeholder="What should change? (“no soldering”, “use the OLED instead”, “make it battery powered”)"
+              value={feedback}
+              onChangeText={setFeedback}
+              onSubmitEditing={refine}
+              style={styles.flex}
+            />
+            <Button title="Refine" disabled={!feedback.trim()} onPress={refine} />
+          </View>
+        )}
+        {failed.map((j) => (
+          <View key={j.id} style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
+            <ThemedText type="small" style={[styles.flex, { color: DANGER }]}>
+              Refining for “{j.request}” failed: {j.error}
+            </ThemedText>
+            <Button title="Dismiss" kind="secondary" size="small" onPress={() => dismiss(j.id)} />
+          </View>
+        ))}
+      </View>
 
       <View style={styles.gap}>
         <ThemedText type="smallBold">From your inventory</ThemedText>
@@ -255,7 +350,7 @@ export function IdeaDetail({ api, idea, inventory, onOpenPart, onDeleted }: Deta
 
       <Pressable accessibilityRole="button" accessibilityLabel={`Delete idea ${idea.title}`} onPress={remove} onAccessibilityTap={remove} style={styles.deleteLink}>
         <ThemedText type="small" style={{ color: DANGER }}>
-          Delete this idea…
+          {idea.saved ? 'Delete this idea…' : 'Discard this idea'}
         </ThemedText>
       </Pressable>
     </ScrollView>
@@ -269,6 +364,9 @@ const styles = StyleSheet.create({
   ask: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   gap: { gap: Spacing.two },
+  gapSmall: { gap: Spacing.one },
+  cardActions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.one },
+  newDot: { width: 8, height: 8, borderRadius: 4 },
   job: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: 12 },
   card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.one },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },

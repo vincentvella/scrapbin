@@ -15,7 +15,7 @@ beforeAll(async () => {
   const ideas = { structured_output: { ideas: [{ title: 'Blinky', summary: 'Blinks.', difficulty: 'easy', hours: 1, uses: [{ partId: 1, quantity: 1, role: 'timer' }, { partId: 42, quantity: 1, role: 'made up' }], missing: [], steps: ['Wire it'] }] } };
   // Answers brainstorms (their schema mentions "ideas") and photo scans differently; a scan takes 1s, longer than an upload,
   // so a batch's analyses overlap.
-  writeFileSync(fake, `#!/bin/sh\ncase "$*" in *'nothing usable'*) echo '{"structured_output":{"ideas":[]}}';; *'"ideas"'*) echo '${JSON.stringify(ideas)}';; *) sleep 1; echo '${JSON.stringify(out)}';; esac\n`);
+  writeFileSync(fake, `#!/bin/sh\ncase "$*" in *'Revise this'*) echo '{"structured_output":{"ideas":[{"title":"Blinky v2","summary":"Blinks faster.","difficulty":"easy","hours":1,"uses":[],"missing":[],"steps":["Swap the cap"]}]}}';; *'nothing usable'*) echo '{"structured_output":{"ideas":[]}}';; *'"ideas"'*) echo '${JSON.stringify(ideas)}';; *) sleep 1; echo '${JSON.stringify(out)}';; esac\n`);
   chmodSync(fake, 0o755);
   // A real image for sips to convert.
   Bun.spawnSync(['sips', '-s', 'format', 'png', '/System/Library/Desktop Pictures/Mac Blue.heic', '--out', join(dir, 'in.png')]);
@@ -73,7 +73,7 @@ test('a bad path fails cleanly', async () => {
   expect(((await r.json()) as any).error).toContain('No file');
 });
 
-test('a brainstorm runs in the background, saves its ideas, and can be deleted', async () => {
+test('a brainstorm runs in the background, saves its ideas as drafts, and they can be refined, saved and deleted', async () => {
   const job = await body(call('/ideas', { method: 'POST', body: JSON.stringify({ request: 'something blinky' }) }));
   expect(job).toMatchObject({ request: 'something blinky', error: null });
   // Answered before Claude finished: the job is listed as running.
@@ -85,9 +85,19 @@ test('a brainstorm runs in the background, saves its ideas, and can be deleted',
     if (!list.length) await Bun.sleep(50);
   }
   expect(list).toHaveLength(1);
-  expect(list[0]).toMatchObject({ title: 'Blinky', request: 'something blinky' });
+  expect(list[0]).toMatchObject({ title: 'Blinky', request: 'something blinky', saved: false });
   expect(list[0].uses).toEqual([{ partId: 1, quantity: 1, role: 'timer' }]); // the invented part #42 is dropped
   expect(await body(call('/ideas/jobs'))).toEqual([]); // done, so gone
+
+  expect((await call(`/ideas/${list[0].id}/refine`, { method: 'POST', body: JSON.stringify({ feedback: ' ' }) })).status).toBe(400);
+  const refine = await body(call(`/ideas/${list[0].id}/refine`, { method: 'POST', body: JSON.stringify({ feedback: 'faster' }) }));
+  expect(refine).toMatchObject({ ideaId: list[0].id, request: 'faster', error: null });
+  for (let i = 0; i < 100 && (await body(call('/ideas/jobs'))).length; i++) await Bun.sleep(50);
+  const [revised] = await body(call('/ideas'));
+  expect(revised).toMatchObject({ id: list[0].id, title: 'Blinky v2', request: 'something blinky', saved: false }); // same idea, new content
+
+  await call(`/ideas/${list[0].id}/save`, { method: 'POST' });
+  expect((await body(call('/ideas')))[0].saved).toBe(true);
   await call(`/ideas/${list[0].id}`, { method: 'DELETE' });
   expect(await body(call('/ideas'))).toHaveLength(0);
 });

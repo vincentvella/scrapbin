@@ -85,6 +85,11 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
         created_at TEXT NOT NULL
       );
     `),
+  // 4: brainstorms produce drafts you pick from; ideas saved before this stay saved
+  async (db) => {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(ideas)`);
+    if (!cols.some((c) => c.name === 'saved')) await db.execAsync(`ALTER TABLE ideas ADD COLUMN saved INTEGER NOT NULL DEFAULT 1`); // re-runnable, like 3
+  },
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -220,23 +225,30 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
 
 // Ideas
 
-export type SavedIdea = Idea & { id: number; request: string | null; created_at: string };
+/** An idea from a brainstorm: a draft until `saved`. */
+export type SavedIdea = Idea & { id: number; request: string | null; created_at: string; saved: boolean };
 
 export async function saveIdeas(db: SQLiteDatabase, request: string, ideas: Idea[]) {
   const ts = now();
   await db.withTransactionAsync(async () => {
     for (const idea of ideas) {
-      await db.runAsync(`INSERT INTO ideas (request, idea_json, created_at) VALUES (?, ?, ?)`, request.trim() || null, JSON.stringify(idea), ts);
+      await db.runAsync(`INSERT INTO ideas (request, idea_json, created_at, saved) VALUES (?, ?, ?, 0)`, request.trim() || null, JSON.stringify(idea), ts);
     }
   });
 }
 
 export async function listIdeas(db: SQLiteDatabase): Promise<SavedIdea[]> {
-  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string }>(
+  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string; saved: number }>(
     `SELECT * FROM ideas ORDER BY created_at DESC, id`,
   );
-  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at }));
+  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at, saved: !!r.saved }));
 }
+
+export const saveIdea = (db: SQLiteDatabase, id: number) => db.runAsync('UPDATE ideas SET saved = 1 WHERE id = ?', id);
+
+/** Replace an idea's content (after refining it), keeping its id and whether it's saved. */
+export const updateIdea = (db: SQLiteDatabase, id: number, idea: Idea) =>
+  db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', JSON.stringify(idea), id);
 
 export const deleteIdea = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM ideas WHERE id = ?', id);
 
