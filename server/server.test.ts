@@ -73,7 +73,7 @@ test('a bad path fails cleanly', async () => {
   expect(((await r.json()) as any).error).toContain('No file');
 });
 
-test('a brainstorm runs in the background, saves its ideas as drafts, and they can be refined, saved and deleted', async () => {
+test('a brainstorm runs in the background, saves its ideas as drafts, and they can be refined, rated and deleted', async () => {
   const job = await body(call('/ideas', { method: 'POST', body: JSON.stringify({ request: 'something blinky' }) }));
   expect(job).toMatchObject({ request: 'something blinky', error: null });
   // Answered before Claude finished: the job is listed as running.
@@ -96,10 +96,28 @@ test('a brainstorm runs in the background, saves its ideas as drafts, and they c
   const [revised] = await body(call('/ideas'));
   expect(revised).toMatchObject({ id: list[0].id, title: 'Blinky v2', request: 'something blinky', saved: false }); // same idea, new content
 
-  await call(`/ideas/${list[0].id}/save`, { method: 'POST' });
+  await call(`/ideas/${list[0].id}/rate`, { method: 'POST', body: JSON.stringify({ liked: true, note: 'love blinkies' }) });
   expect((await body(call('/ideas')))[0].saved).toBe(true);
+  expect(await body(call('/taste'))).toMatchObject([{ liked: true, idea: 'Blinky v2: Blinks faster.', note: 'love blinkies' }]);
   await call(`/ideas/${list[0].id}`, { method: 'DELETE' });
   expect(await body(call('/ideas'))).toHaveLength(0);
+});
+
+test('thumbs down drops the idea and remembers why; notes can be added and removed', async () => {
+  await call('/ideas', { method: 'POST', body: JSON.stringify({ request: '' }) });
+  let list: any[] = [];
+  for (let i = 0; i < 100 && !list.length; i++) {
+    list = await body(call('/ideas'));
+    if (!list.length) await Bun.sleep(50);
+  }
+  await call(`/ideas/${list[0].id}/rate`, { method: 'POST', body: JSON.stringify({ liked: false, note: 'too simple' }) });
+  expect(await body(call('/ideas'))).toHaveLength(0);
+  expect((await call('/taste', { method: 'POST', body: JSON.stringify({ note: ' ' }) })).status).toBe(400);
+  await call('/taste', { method: 'POST', body: JSON.stringify({ note: 'no soldering iron' }) });
+  const taste = await body(call('/taste'));
+  expect(taste.slice(0, 2)).toMatchObject([{ liked: null, note: 'no soldering iron' }, { liked: false, note: 'too simple' }]);
+  await call(`/taste/${taste[0].id}`, { method: 'DELETE' });
+  expect(await body(call('/taste'))).toHaveLength(taste.length - 1);
 });
 
 

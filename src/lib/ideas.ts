@@ -71,6 +71,17 @@ Suggest 5 distinct, genuinely buildable projects unless asked for something spec
 export const inventoryText = (parts: { id: number; name: string; category: string; value: string | null; package: string | null; quantity: number }[]) =>
   parts.map((p) => `#${p.id} | ${p.name} | ${p.category} | ${p.value ?? '-'} | ${p.package ?? '-'} | ${p.quantity}`).join('\n');
 
+/** What the user told us about their taste, newest first, as prompt lines (the 40 most recent). */
+export const tasteText = (taste: { liked: boolean | null; idea: string | null; note: string | null }[]) =>
+  taste
+    .slice(0, 40)
+    .map((t) => {
+      const why = t.note ? ` (why: ${t.note})` : '';
+      if (t.liked === null) return `- Note: ${t.note}`;
+      return `- ${t.liked ? 'Liked' : 'Did not like'}: ${t.idea}${why}`;
+    })
+    .join('\n');
+
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const int = (v: unknown, min: number) => Math.max(min, Math.round(Number(v) || 0));
 

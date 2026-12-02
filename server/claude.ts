@@ -53,9 +53,12 @@ export const identifyParts = (photoPath: string) =>
   });
 
 /** The JSON text of `{ideas: [...]}` for an inventory listing and an optional request. */
-export const brainstormIdeas = (inventory: string, request: string) =>
+const tastePart = (taste: string) =>
+  taste ? `\n\nWhat I've told you about my taste, newest first. Follow it, and don't repeat ideas I liked or didn't:\n${taste}` : '';
+
+export const brainstormIdeas = (inventory: string, request: string, taste: string) =>
   runClaude({
-    prompt: `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}\n\n${
+    prompt: `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}${tastePart(taste)}\n\n${
       request.trim() ? `What I'd like to build: ${request.trim()}` : 'Suggest a varied set of projects.'
     }`,
     system: IDEAS_SYSTEM,
@@ -63,9 +66,9 @@ export const brainstormIdeas = (inventory: string, request: string) =>
   });
 
 /** The JSON text of `{ideas: [one revised idea]}`: an existing idea reworked per the user's feedback. */
-export const refineIdea = (inventory: string, idea: object, feedback: string) =>
+export const refineIdea = (inventory: string, idea: object, feedback: string, taste: string) =>
   runClaude({
-    prompt: `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}\n\nRevise this project idea:\n${JSON.stringify(idea)}\n\nMy feedback: ${feedback.trim()}\n\nReturn exactly one idea: the revised version.`,
+    prompt: `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}${tastePart(taste)}\n\nRevise this project idea:\n${JSON.stringify(idea)}\n\nMy feedback: ${feedback.trim()}\n\nReturn exactly one idea: the revised version.`,
     system: IDEAS_SYSTEM,
     schema: IDEAS_SCHEMA,
   });

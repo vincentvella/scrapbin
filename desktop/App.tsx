@@ -198,6 +198,10 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             onOpenPart={(id) => select({ kind: 'part', id })}
             onChanged={() => refresh().catch(() => {})}
             onDeleted={() => (openIdea.saved ? backHome() : select({ kind: 'brainstorm' }))}
+            onRated={(liked) => {
+              refresh().catch(() => {});
+              select(liked ? { kind: 'idea', id: openIdea.id } : { kind: 'brainstorm' });
+            }}
           />
         ) : selection?.kind === 'scan' ? (
           <ScanPanel key={`s${selection.id}`} api={api} id={selection.id} photoUrl={photoUrl} onChanged={refresh} onDone={backHome} />

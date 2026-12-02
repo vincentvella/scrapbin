@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, normalize } from 'node:path';
 
 import * as db from '../src/lib/db';
-import { inventoryText, parseIdeas } from '../src/lib/ideas';
+import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
 import { openDb } from './sqlite';
@@ -107,7 +107,7 @@ function startJob(request: string, ideaId: number | null, work: () => Promise<vo
 const startBrainstorm = (request: string) =>
   startJob(request, null, async () => {
     const parts = await db.listParts(sql, '');
-    const ideas = parseIdeas(await brainstormIdeas(inventoryText(parts), request), new Set(parts.map((p) => p.id)));
+    const ideas = parseIdeas(await brainstormIdeas(inventoryText(parts), request, tasteText(await db.listTaste(sql))), new Set(parts.map((p) => p.id)));
     if (!ideas.length) throw new Error('Claude came back without any usable ideas. Try again or reword the request.');
     await db.saveIdeas(sql, request, ideas);
   });
@@ -118,7 +118,7 @@ const startRefine = (id: number, feedback: string) =>
     if (!current) throw new Error('That idea was deleted.');
     const { id: _, request: _r, created_at: _c, saved: _s, ...idea } = current;
     const parts = await db.listParts(sql, '');
-    const [revised] = parseIdeas(await refineIdea(inventoryText(parts), idea, feedback), new Set(parts.map((p) => p.id)));
+    const [revised] = parseIdeas(await refineIdea(inventoryText(parts), idea, feedback, tasteText(await db.listTaste(sql))), new Set(parts.map((p) => p.id)));
     if (!revised) throw new Error('Claude came back without a revised idea. Try again or reword the feedback.');
     await db.updateIdea(sql, id, revised);
   });
@@ -225,8 +225,22 @@ const server = Bun.serve({
           if (!(await db.listParts(sql, '')).length) return fail('Your inventory is empty. Scan some parts first.');
           return json(startBrainstorm(request), 202);
         }
-        case 'POST /ideas/:id/save':
-          await db.saveIdea(sql, id);
+        case 'POST /ideas/:id/rate': {
+          const b = (await req.json()) as { liked?: unknown; note?: unknown };
+          if (typeof b.liked !== 'boolean') return fail('liked must be true or false');
+          await db.rateIdea(sql, id, b.liked, str(b.note));
+          return json({ ok: true });
+        }
+        case 'GET /taste':
+          return json(await db.listTaste(sql));
+        case 'POST /taste': {
+          const note = str(((await req.json()) as { note?: unknown }).note);
+          if (!note) return fail('Write the note first.');
+          await db.addTasteNote(sql, note);
+          return json({ ok: true });
+        }
+        case 'DELETE /taste/:id':
+          await db.deleteTaste(sql, id);
           return json({ ok: true });
         case 'POST /ideas/:id/refine': {
           const feedback = str(((await req.json()) as { feedback?: unknown }).feedback);

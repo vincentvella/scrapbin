@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ACCENT, Button, DANGER, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Part, SavedIdea } from '@/lib/db';
+import type { Part, SavedIdea, Taste } from '@/lib/db';
 
 import type { Api } from './server';
 
@@ -42,9 +42,86 @@ export function DifficultyPill({ difficulty }: { difficulty: SavedIdea['difficul
 export type BrainstormJob = { id: number; request: string; ideaId: number | null; started_at: string; error: string | null };
 
 const startRefine = (api: Api, id: number, feedback: string) => api(`/ideas/${id}/refine`, { method: 'POST', body: { feedback } });
-const saveIdea = (api: Api, id: number) => api(`/ideas/${id}/save`, { method: 'POST' });
 const deleteIdea = (api: Api, id: number) => api(`/ideas/${id}`, { method: 'DELETE' });
 const complain = (title: string) => (e: unknown) => Alert.alert(title, e instanceof Error ? e.message : String(e));
+
+/** Thumbs up keeps an idea (it moves to the sidebar), thumbs down drops it. Claude remembers both, and the why. */
+function RateBar({ api, idea, onRated }: { api: Api; idea: SavedIdea; onRated: (liked: boolean) => void }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState<boolean | null>(null);
+  function rate(liked: boolean) {
+    setBusy(liked);
+    api(`/ideas/${idea.id}/rate`, { method: 'POST', body: { liked, note } }).then(
+      () => onRated(liked),
+      (e) => {
+        setBusy(null);
+        complain('Could not rate it')(e);
+      },
+    );
+  }
+  return (
+    <View style={styles.ask}>
+      <Field
+        accessibilityLabel={`Why, for ${idea.title}`}
+        placeholder="Why? (optional; Claude remembers it for future brainstorms)"
+        value={note}
+        onChangeText={setNote}
+        style={styles.flex}
+      />
+      <Button title="👍 Keep" size="small" busy={busy === true} disabled={busy === false} onPress={() => rate(true)} />
+      <Button title="👎 Pass" kind="secondary" size="small" busy={busy === false} disabled={busy === true} onPress={() => rate(false)} />
+    </View>
+  );
+}
+
+/** Everything Claude has been told about your taste: ratings and your own notes. Each brainstorm and refine reads it. */
+function TasteMemory({ api, reloadOn }: { api: Api; reloadOn: number }) {
+  const theme = useTheme();
+  const [taste, setTaste] = useState<Taste[]>([]);
+  const [note, setNote] = useState('');
+  const load = useCallback(() => api<Taste[]>('/taste').then(setTaste, () => {}), [api]);
+  useEffect(() => void load(), [load, reloadOn]); // reloadOn: the draft count, which every rating changes
+
+  function add() {
+    if (!note.trim()) return;
+    api('/taste', { method: 'POST', body: { note } }).then(() => {
+      setNote('');
+      load();
+    }, complain('Could not add the note'));
+  }
+
+  return (
+    <View style={styles.gap}>
+      <ThemedText type="smallBold">What Claude knows about your taste</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Every 👍 and 👎 lands here, and every brainstorm and refine reads it. Add your own notes too.
+      </ThemedText>
+      <View style={styles.ask}>
+        <Field
+          accessibilityLabel="Add a taste note"
+          placeholder="Add a note (“I don't own a soldering iron”, “I love anything with a screen”)"
+          value={note}
+          onChangeText={setNote}
+          onSubmitEditing={add}
+          style={styles.flex}
+        />
+        <Button title="Add" kind="secondary" disabled={!note.trim()} onPress={add} />
+      </View>
+      {taste.map((t) => (
+        <View key={t.id} style={[styles.tasteRow, { borderColor: theme.backgroundSelected }]}>
+          <ThemedText type="small" style={styles.tasteIcon}>
+            {t.liked === null ? '📝' : t.liked ? '👍' : '👎'}
+          </ThemedText>
+          <ThemedText type="small" style={styles.flex}>
+            {t.liked === null ? t.note : t.idea?.split(':')[0]}
+            {t.liked !== null && t.note ? <ThemedText type="small" themeColor="textSecondary">{` — ${t.note}`}</ThemedText> : null}
+          </ThemedText>
+          <Button title="Forget" kind="secondary" size="small" onPress={() => api(`/taste/${t.id}`, { method: 'DELETE' }).then(load, complain('Could not forget it'))} />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 type BrainstormProps = {
   api: Api;
@@ -114,8 +191,8 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
       </ThemedText>
       <ThemedText themeColor="textSecondary">
         Claude Code reads your whole inventory and suggests projects you can build with it, with up to three cheap extras to buy
-        and build steps. It runs in the background, so carry on while it works. Save the ideas you like; open one to give
-        feedback and have Claude rework it.
+        and build steps. It runs in the background, so carry on while it works. Nothing is saved until you give it a 👍;
+        a 👎 drops it. Either way Claude learns what you like.
       </ThemedText>
       <View style={styles.ask}>
         <Field
@@ -158,7 +235,7 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
         <View style={styles.gap}>
           <View style={styles.inline}>
             <ThemedText type="smallBold" style={styles.flex}>
-              Unsaved ideas ({drafts.length})
+              To review ({drafts.length})
             </ThemedText>
             <Button title="Discard all" kind="secondary" size="small" onPress={discardAll} />
           </View>
@@ -183,14 +260,17 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
                 <ThemedText>{idea.summary}</ThemedText>
               </Pressable>
               <View style={styles.cardActions}>
-                <Button title="Save" size="small" onPress={() => act(saveIdea(api, idea.id), 'Could not save')} />
+                <View style={styles.flex}>
+                  <RateBar api={api} idea={idea} onRated={onChanged} />
+                </View>
                 <Button title="Refine…" kind="secondary" size="small" onPress={() => onOpenIdea(idea.id)} />
-                <Button title="Discard" kind="secondary" size="small" onPress={() => act(deleteIdea(api, idea.id), 'Could not discard')} />
               </View>
             </View>
           ))}
         </View>
       )}
+
+      <TasteMemory api={api} reloadOn={drafts.length} />
     </ScrollView>
   );
 }
@@ -204,10 +284,12 @@ type DetailProps = {
   onOpenPart: (id: number) => void;
   onChanged: () => void;
   onDeleted: () => void;
+  /** After a 👍 or 👎 on a draft. */
+  onRated: (liked: boolean) => void;
 };
 
 /** One idea, in full: what it uses from the inventory, what to buy, how to build it. Save it if it's a draft, or ask Claude to rework it. */
-export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, onDeleted }: DetailProps) {
+export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, onDeleted, onRated }: DetailProps) {
   const theme = useTheme();
   const short = shortCount(idea, inventory);
   const [feedback, setFeedback] = useState('');
@@ -251,11 +333,11 @@ export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, 
       </View>
       <ThemedText>{idea.summary}</ThemedText>
       {!idea.saved && (
-        <View style={styles.inline}>
-          <Button title="Save idea" onPress={() => saveIdea(api, idea.id).then(onChanged, complain('Could not save'))} />
+        <View style={styles.gap}>
           <ThemedText type="small" themeColor="textSecondary">
-            Not saved yet: it stays with the brainstorm until you save or discard it.
+            Not saved yet. 👍 keeps it, 👎 drops it, and Claude remembers which and why.
           </ThemedText>
+          <RateBar api={api} idea={idea} onRated={onRated} />
         </View>
       )}
 
@@ -365,7 +447,9 @@ const styles = StyleSheet.create({
   inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   gap: { gap: Spacing.two },
   gapSmall: { gap: Spacing.one },
-  cardActions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.one },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.one },
+  tasteRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 4, borderTopWidth: 1 },
+  tasteIcon: { width: 22 },
   newDot: { width: 8, height: 8, borderRadius: 4 },
   job: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: 12 },
   card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.one },
