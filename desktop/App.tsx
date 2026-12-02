@@ -111,8 +111,10 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
   }, [working, refresh]);
 
   // Every navigation goes through here; opening an idea is what makes it no longer new.
+  // It also reloads, so a list changed elsewhere (another window, another tool) never lingers.
   const select = useCallback((next: Selection) => {
     setSelection(next);
+    refresh().catch(() => {});
     if (next?.kind === 'idea') {
       setNewIds((prev) => {
         if (!prev.has(next.id)) return prev;
@@ -121,7 +123,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
         return rest;
       });
     }
-  }, []);
+  }, [refresh]);
 
   const inventory = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const savedIdeas = useMemo(() => ideas.filter((i) => i.saved), [ideas]);
