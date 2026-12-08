@@ -15,3 +15,4 @@
 - Desktop Metro runs on port 8097 (8096 is another project's). Drive the Mac app by pid (Swift AX tool), never by process name: every Basalt app is named basalt_appkit.
 - Mac layout: left `projects-sidebar.tsx` (overview, brainstorm, saved ideas), center panel by selection, right `inventory-drawer.tsx` (hideable; marks the open idea's parts). App loads all parts once; the drawer filters client-side.
 - Work on the Mac UI in a velmux slot with its own Metro (`bunx react-native start --port 8111` in the slot's desktop/) so half-finished code never hot-reloads into the user's running app.
+- A slot's Mac app and the user's main app share the one real database (~/Library/Application Support/Scrapbin), and both windows are titled "Scrapbin". Before calling anything data loss, read the db with sqlite3 and check which window (pid) the user is looking at; an old-code window shows stale lists. Close the main app while testing a slot.
