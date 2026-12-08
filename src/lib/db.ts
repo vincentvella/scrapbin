@@ -85,6 +85,22 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
         created_at TEXT NOT NULL
       );
     `),
+  // 4: brainstorms produce drafts you pick from; ideas saved before this stay saved
+  async (db) => {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(ideas)`);
+    if (!cols.some((c) => c.name === 'saved')) await db.execAsync(`ALTER TABLE ideas ADD COLUMN saved INTEGER NOT NULL DEFAULT 1`); // re-runnable, like 3
+  },
+  // 5: what you like and don't, fed to every brainstorm
+  (db) =>
+    db.execAsync(`
+      CREATE TABLE IF NOT EXISTS taste (
+        id INTEGER PRIMARY KEY,
+        liked INTEGER,
+        idea TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL
+      );
+    `),
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -220,23 +236,54 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
 
 // Ideas
 
-export type SavedIdea = Idea & { id: number; request: string | null; created_at: string };
+/** An idea from a brainstorm: a draft until `saved`. */
+export type SavedIdea = Idea & { id: number; request: string | null; created_at: string; saved: boolean };
 
 export async function saveIdeas(db: SQLiteDatabase, request: string, ideas: Idea[]) {
   const ts = now();
   await db.withTransactionAsync(async () => {
     for (const idea of ideas) {
-      await db.runAsync(`INSERT INTO ideas (request, idea_json, created_at) VALUES (?, ?, ?)`, request.trim() || null, JSON.stringify(idea), ts);
+      await db.runAsync(`INSERT INTO ideas (request, idea_json, created_at, saved) VALUES (?, ?, ?, 0)`, request.trim() || null, JSON.stringify(idea), ts);
     }
   });
 }
 
 export async function listIdeas(db: SQLiteDatabase): Promise<SavedIdea[]> {
-  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string }>(
+  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string; saved: number }>(
     `SELECT * FROM ideas ORDER BY created_at DESC, id`,
   );
-  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at }));
+  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at, saved: !!r.saved }));
 }
+
+// Taste: a rating of an idea (liked 1/0, with the idea's title and summary) or a plain note (liked null).
+
+export type Taste = { id: number; liked: boolean | null; idea: string | null; note: string | null; created_at: string };
+
+export async function listTaste(db: SQLiteDatabase): Promise<Taste[]> {
+  const rows = await db.getAllAsync<Omit<Taste, 'liked'> & { liked: number | null }>(`SELECT * FROM taste ORDER BY created_at DESC, id DESC`);
+  return rows.map((r) => ({ ...r, liked: r.liked === null ? null : !!r.liked }));
+}
+
+export const addTasteNote = (db: SQLiteDatabase, note: string) =>
+  db.runAsync(`INSERT INTO taste (liked, idea, note, created_at) VALUES (NULL, NULL, ?, ?)`, note, now());
+
+export const deleteTaste = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM taste WHERE id = ?', id);
+
+/** Thumbs up saves the idea, thumbs down drops it; either way the verdict (and why) is remembered. */
+export async function rateIdea(db: SQLiteDatabase, id: number, liked: boolean, note: string | null) {
+  const row = await db.getFirstAsync<{ idea_json: string }>('SELECT idea_json FROM ideas WHERE id = ?', id);
+  if (!row) throw new Error('That idea is gone.');
+  const idea = JSON.parse(row.idea_json) as Idea;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(`INSERT INTO taste (liked, idea, note, created_at) VALUES (?, ?, ?, ?)`, liked ? 1 : 0, `${idea.title}: ${idea.summary}`, note, now());
+    if (liked) await db.runAsync('UPDATE ideas SET saved = 1 WHERE id = ?', id);
+    else await db.runAsync('DELETE FROM ideas WHERE id = ?', id);
+  });
+}
+
+/** Replace an idea's content (after refining it), keeping its id and whether it's saved. */
+export const updateIdea = (db: SQLiteDatabase, id: number, idea: Idea) =>
+  db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', JSON.stringify(idea), id);
 
 export const deleteIdea = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM ideas WHERE id = ?', id);
 

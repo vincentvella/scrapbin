@@ -40,7 +40,7 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
     }, () => {});
     api<ScanRef[]>(`/parts/${id}/scans`).then(setScans, () => {});
     api<SavedIdea[]>('/ideas').then(
-      (list) => setIdeas(list.flatMap((i) => i.uses.filter((u) => u.partId === id).map((u) => ({ id: i.id, title: i.title, quantity: u.quantity })))),
+      (list) => setIdeas(list.filter((i) => i.saved).flatMap((i) => i.uses.filter((u) => u.partId === id).map((u) => ({ id: i.id, title: i.title, quantity: u.quantity })))),
       () => {},
     );
   }, [api, id]);

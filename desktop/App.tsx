@@ -111,8 +111,10 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
   }, [working, refresh]);
 
   // Every navigation goes through here; opening an idea is what makes it no longer new.
+  // It also reloads, so a list changed elsewhere (another window, another tool) never lingers.
   const select = useCallback((next: Selection) => {
     setSelection(next);
+    refresh().catch(() => {});
     if (next?.kind === 'idea') {
       setNewIds((prev) => {
         if (!prev.has(next.id)) return prev;
@@ -121,9 +123,10 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
         return rest;
       });
     }
-  }, []);
+  }, [refresh]);
 
   const inventory = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  const savedIdeas = useMemo(() => ideas.filter((i) => i.saved), [ideas]);
   const openIdea = selection?.kind === 'idea' ? ideas.find((i) => i.id === selection.id) ?? null : null;
   const needed = useMemo(() => (openIdea ? new Map(openIdea.uses.map((u) => [u.partId, u.quantity])) : null), [openIdea]);
 
@@ -169,7 +172,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
         setDragging(false);
         addPhotos(files);
       }}>
-      <ProjectsSidebar ideas={ideas} running={jobs.filter((j) => !j.error).length} newIds={newIds} selection={selection} onSelect={select} />
+      <ProjectsSidebar ideas={savedIdeas} running={jobs.filter((j) => !j.error).length} newIds={newIds} selection={selection} onSelect={select} />
 
       <View style={styles.content}>
         {!drawerOpen && (
@@ -192,9 +195,15 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             key={`i${openIdea.id}`}
             api={api}
             idea={openIdea}
+            jobs={jobs.filter((j) => j.ideaId === openIdea.id)}
             inventory={inventory}
             onOpenPart={(id) => select({ kind: 'part', id })}
-            onDeleted={backHome}
+            onChanged={() => refresh().catch(() => {})}
+            onDeleted={() => (openIdea.saved ? backHome() : select({ kind: 'brainstorm' }))}
+            onRated={(liked) => {
+              refresh().catch(() => {});
+              select(liked ? { kind: 'idea', id: openIdea.id } : { kind: 'brainstorm' });
+            }}
           />
         ) : selection?.kind === 'scan' ? (
           <ScanPanel key={`s${selection.id}`} api={api} id={selection.id} photoUrl={photoUrl} onChanged={refresh} onDone={backHome} />

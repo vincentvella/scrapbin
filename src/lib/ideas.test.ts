@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { inventoryText, parseIdeas } from './ideas';
+import { inventoryText, parseIdeas, tasteText } from './ideas';
 
 test('parseIdeas keeps only real parts and coerces fields', () => {
   const raw = JSON.stringify({
@@ -31,4 +31,14 @@ test('inventoryText is one line per part', () => {
   expect(inventoryText([{ id: 7, name: 'NE555 timer', category: 'IC', value: null, package: 'DIP-8', quantity: 3 }])).toBe(
     '#7 | NE555 timer | IC | - | DIP-8 | 3',
   );
+});
+
+test('tasteText lists ratings and notes', () => {
+  expect(
+    tasteText([
+      { liked: true, idea: 'Clock: tells time', note: 'useful' },
+      { liked: false, idea: 'Blinky: blinks', note: null },
+      { liked: null, idea: null, note: 'no soldering' },
+    ]),
+  ).toBe('- Liked: Clock: tells time (why: useful)\n- Did not like: Blinky: blinks\n- Note: no soldering');
 });
