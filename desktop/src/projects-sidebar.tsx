@@ -1,12 +1,11 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { ACCENT } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { SavedIdea } from '@/lib/db';
 
-import { DifficultyPill } from './ideas-panel';
+import { DIFFICULTY_LABEL } from './ideas-panel';
 import type { Selection } from './inventory-drawer';
 
 type Props = { ideas: SavedIdea[]; running: number; newIds: Set<number>; selection: Selection; onSelect: (s: Selection) => void };
@@ -31,7 +30,7 @@ export function ProjectsSidebar({ ideas, running, newIds, selection, onSelect }:
       </View>
       <View style={styles.heading}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.headingText}>
-          SAVED IDEAS
+          Saved ideas
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {ideas.length}
@@ -51,17 +50,14 @@ export function ProjectsSidebar({ ideas, running, newIds, selection, onSelect }:
               onAccessibilityTap={open}
               style={[styles.idea, selected && { backgroundColor: theme.backgroundSelected }]}>
               <View style={styles.titleRow}>
-                {newIds.has(idea.id) && <View accessibilityLabel="new" style={[styles.newDot, { backgroundColor: ACCENT }]} />}
+                {newIds.has(idea.id) && <View accessibilityLabel="new" style={[styles.newDot, { backgroundColor: theme.accent }]} />}
                 <ThemedText type="small" numberOfLines={2} style={[styles.ideaTitle, styles.flex]}>
                   {idea.title}
                 </ThemedText>
               </View>
-              <View style={styles.meta}>
-                <DifficultyPill difficulty={idea.difficulty} />
-                <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>
-                  ~{idea.hours}h · {idea.missing.length ? `${idea.missing.length} to buy` : 'nothing to buy'}
-                </ThemedText>
-              </View>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>
+                  {DIFFICULTY_LABEL[idea.difficulty]} · ~{idea.hours}h · {idea.missing.length ? `${idea.missing.length} to buy` : 'nothing to buy'}
+              </ThemedText>
             </Pressable>
           );
         })}
@@ -87,7 +83,7 @@ function NavItem({ title, detail, busy, selected, onPress }: NavProps) {
       onPress={onPress}
       onAccessibilityTap={onPress}
       style={[styles.navItem, selected && { backgroundColor: theme.backgroundSelected }]}>
-      <ThemedText type="smallBold" style={styles.flex}>
+      <ThemedText type="small" style={styles.flex}>
         {title}
       </ThemedText>
       {busy && <ActivityIndicator size="small" />}
@@ -104,16 +100,15 @@ const styles = StyleSheet.create({
   sidebar: { width: 250, borderRightWidth: 1 },
   brand: { fontSize: 17, paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.two },
   nav: { paddingHorizontal: Spacing.two, gap: 2 },
-  navItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.two, paddingVertical: 7, borderRadius: 8 },
-  heading: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingTop: Spacing.four, paddingBottom: Spacing.one },
-  headingText: { fontSize: 11, fontWeight: 700, letterSpacing: 0.6 },
+  navItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.two, minHeight: 32, borderRadius: 8 },
+  heading: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingTop: Spacing.four, paddingBottom: Spacing.two },
+  headingText: { fontSize: 12, fontWeight: 500 },
   list: { paddingHorizontal: Spacing.two, paddingBottom: Spacing.four, gap: 2 },
   idea: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, borderRadius: 8, gap: 4 },
   flex: { flex: 1 },
-  ideaTitle: { fontWeight: 600, lineHeight: 18 },
+  ideaTitle: { fontWeight: 500 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  newDot: { width: 7, height: 7, borderRadius: 4 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  metaText: { fontSize: 12 },
+  newDot: { width: 8, height: 8, borderRadius: 4 },
+  metaText: { fontSize: 12, lineHeight: 16 },
   empty: { padding: Spacing.two },
 });

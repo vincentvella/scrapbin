@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { PartFields } from '@/components/part-fields';
+import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
-import { Button, DANGER, Field, Stepper } from '@/components/ui';
+import { Button, Field, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea } from '@/lib/db';
@@ -73,11 +74,12 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <View style={styles.header}>
-        <View style={styles.flex}>
-          <ThemedText type="subtitle" style={styles.title} numberOfLines={2}>
+        <View style={[styles.flex, styles.heading]}>
+          <ThemedText type="subtitle" numberOfLines={2}>
             {part.name || 'Untitled part'}
           </ThemedText>
           <ThemedText themeColor="textSecondary">{detail}</ThemedText>
+          <ResistorBands part={part} />
         </View>
         <View style={styles.qtyBox}>
           <ThemedText type="small" themeColor="textSecondary">
@@ -95,7 +97,7 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
           </ThemedText>
           <Field
             accessibilityLabel="Notes"
-            placeholder="Where it's stored, a datasheet link…"
+            placeholder="Where it's stored, a datasheet link"
             multiline
             value={part.notes ?? ''}
             onChangeText={(notes) => setPart({ ...part, notes: notes || null })}
@@ -152,7 +154,7 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
       )}
 
       <Pressable accessibilityRole="button" accessibilityLabel="Delete part" onPress={remove} onAccessibilityTap={remove} style={styles.delete}>
-        <ThemedText type="small" style={{ color: DANGER }}>
+        <ThemedText type="small" themeColor="danger">
           Delete this part…
         </ThemedText>
       </Pressable>
@@ -173,13 +175,13 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: Spacing.four, gap: Spacing.four, maxWidth: 760 },
   header: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.four },
-  title: { fontSize: 26, lineHeight: 32 },
   qtyBox: { alignItems: 'flex-end', gap: Spacing.one },
+  heading: { gap: Spacing.one },
   section: { gap: Spacing.two },
   labeled: { gap: Spacing.one },
   notes: { minHeight: 72, textAlignVertical: 'top' },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two },
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 10 },
-  thumb: { width: 36, height: 36, borderRadius: 6 },
+  thumb: { width: 36, height: 36, borderRadius: 4 },
   delete: { alignSelf: 'flex-start', paddingVertical: Spacing.one },
 });

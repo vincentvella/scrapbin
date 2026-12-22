@@ -4,12 +4,14 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Field } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { listParts, type Part } from '@/lib/db';
+import { formatCount } from '@/lib/parts';
 
 export default function InventoryScreen() {
   const db = useSQLiteContext();
@@ -31,7 +33,7 @@ export default function InventoryScreen() {
           <ThemedText type="subtitle">Inventory</ThemedText>
           {parts && parts.length > 0 && (
             <ThemedText type="small" themeColor="textSecondary">
-              {parts.length} {parts.length === 1 ? 'kind' : 'kinds'} · {total} {total === 1 ? 'part' : 'parts'}
+              {parts.length} {parts.length === 1 ? 'kind' : 'kinds'} · {formatCount(total)} {total === 1 ? 'part' : 'parts'}
             </ThemedText>
           )}
           <Field accessibilityLabel="Search parts" placeholder="Search" value={search} onChangeText={setSearch} clearButtonMode="while-editing" />
@@ -49,7 +51,7 @@ export default function InventoryScreen() {
               </View>
             ) : parts ? (
               <ThemedText themeColor="textSecondary" style={styles.empty}>
-                Nothing matches “{search}”.
+                Nothing matches “{search}”
               </ThemedText>
             ) : undefined
           }
@@ -75,7 +77,8 @@ function PartRow({ part }: { part: Part }) {
           {detail ? ` · ${detail}` : ''}
         </ThemedText>
       </View>
-      <ThemedText style={styles.qty}>{part.quantity}</ThemedText>
+      <ResistorBands part={part} />
+      <ThemedText style={styles.qty}>{formatCount(part.quantity)}</ThemedText>
     </Pressable>
   );
 }
@@ -85,6 +88,6 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.two },
   list: { paddingHorizontal: Spacing.three, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.four },
   row: { flexDirection: 'row', alignItems: 'center', padding: Spacing.three, borderRadius: 12, gap: Spacing.three },
-  qty: { fontSize: 20, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  qty: { minWidth: 40, textAlign: 'right', fontSize: 20, fontWeight: 500, fontVariant: ['tabular-nums'] },
   empty: { gap: Spacing.three, paddingTop: Spacing.five },
 });

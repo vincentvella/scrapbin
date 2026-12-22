@@ -4,9 +4,6 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export const ACCENT = '#3c87f7';
-export const DANGER = '#e5484d';
-
 type ButtonProps = {
   title: string;
   onPress: () => void;
@@ -18,8 +15,8 @@ type ButtonProps = {
 
 export function Button({ title, onPress, kind = 'primary', disabled, busy, size = 'regular' }: ButtonProps) {
   const theme = useTheme();
-  const bg = kind === 'primary' ? ACCENT : kind === 'danger' ? DANGER : theme.backgroundElement;
-  const fg = kind === 'secondary' ? theme.text : '#fff';
+  const bg = kind === 'primary' ? theme.accent : theme.backgroundSelected;
+  const fg = kind === 'primary' ? theme.onAccent : kind === 'danger' ? theme.danger : theme.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -29,7 +26,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, size 
       onPress={onPress}
       onAccessibilityTap={disabled || busy ? undefined : onPress} // Basalt: lets VoiceOver/AXPress activate it
       style={({ pressed }) => [styles.button, size === 'small' && styles.buttonSmall, { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
-      {busy ? <ActivityIndicator color={fg} /> : <ThemedText type={size === 'small' ? 'small' : 'default'} style={{ color: fg, fontWeight: 600 }}>{title}</ThemedText>}
+      {busy ? <ActivityIndicator color={fg} /> : <ThemedText type={size === 'small' ? 'small' : 'default'} style={{ color: fg, fontWeight: 500 }}>{title}</ThemedText>}
     </Pressable>
   );
 }
@@ -56,8 +53,8 @@ export function Chip({ label, selected, onPress, accessibilityLabel }: ChipProps
       accessibilityState={{ selected }}
       onPress={onPress}
       onAccessibilityTap={onPress}
-      style={[styles.chip, { backgroundColor: selected ? ACCENT : theme.backgroundSelected }]}>
-      <ThemedText type="small" style={selected && { color: '#fff' }}>
+      style={[styles.chip, { backgroundColor: selected ? theme.accent : theme.backgroundSelected }]}>
+      <ThemedText type="small" style={selected && { color: theme.onAccent }}>
         {label}
       </ThemedText>
     </Pressable>
@@ -104,8 +101,8 @@ export function Segmented<T extends string | number>({ label, options, value, on
             accessibilityState={{ checked: selected }}
             onPress={press}
             onAccessibilityTap={press}
-            style={[styles.segment, !vertical && styles.segmentFlex, selected && { backgroundColor: ACCENT }]}>
-            <ThemedText type="small" numberOfLines={2} style={[styles.segmentText, !vertical && styles.centered, selected && { color: '#fff', fontWeight: 700 }]}>
+            style={[styles.segment, !vertical && styles.segmentFlex, selected && { backgroundColor: theme.accent }]}>
+            <ThemedText type="small" numberOfLines={2} style={[styles.segmentText, !vertical && styles.centered, selected && { color: theme.onAccent, fontWeight: 500 }]}>
               {o.label}
             </ThemedText>
           </Pressable>
@@ -118,14 +115,14 @@ export function Segmented<T extends string | number>({ label, options, value, on
 const styles = StyleSheet.create({
   segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: 2, gap: 2 },
   segmentedVertical: { flexDirection: 'column' },
-  segment: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center' },
+  segment: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center' },
   segmentFlex: { flex: 1 },
-  segmentText: { lineHeight: 18 },
+  segmentText: { lineHeight: 20 },
   centered: { textAlign: 'center' },
-  button: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: Spacing.three, alignItems: 'center' },
-  buttonSmall: { borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  field: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, minWidth: 36, alignItems: 'center' },
+  button: { borderRadius: 10, minHeight: 44, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: Spacing.three, alignItems: 'center' },
+  buttonSmall: { borderRadius: 8, minHeight: 32, paddingVertical: 4, paddingHorizontal: 12 },
+  field: { borderRadius: 10, borderWidth: 1, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
+  chip: { borderRadius: 8, minHeight: 32, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 4, minWidth: 36, alignItems: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  qty: { minWidth: 32, textAlign: 'center', fontVariant: ['tabular-nums'], fontWeight: 600 },
+  qty: { minWidth: 32, textAlign: 'center', fontVariant: ['tabular-nums'], fontWeight: 500 },
 });

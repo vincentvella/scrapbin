@@ -8,13 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MatchPicker } from '@/components/match-picker';
 import { useDefaultMatches } from '@/hooks/use-default-matches';
 import { PartFields } from '@/components/part-fields';
+import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button, Chip, DANGER, Stepper } from '@/components/ui';
+import { Button, Chip, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getScan, listParts, saveScan, setScanAnalyzed, setScanFailed, type Part, type ReviewItem, type Scan } from '@/lib/db';
-import { parseDetectedParts, saveSummary, type Confidence } from '@/lib/parts';
+import { CONFIDENCE_NOTE, parseDetectedParts, saveSummary, type Confidence } from '@/lib/parts';
 import { photoBase64, photoUri } from '@/lib/photos';
 import { getApiKey, getModel } from '@/lib/settings';
 import { analyzePhoto, describeError } from '@/lib/vision';
@@ -22,7 +23,6 @@ import { analyzePhoto, describeError } from '@/lib/vision';
 type Row = ReviewItem & { rowId: number; expanded: boolean };
 
 const CONFIDENCE_ORDER: Record<Confidence, number> = { low: 0, medium: 1, high: 2 };
-const CONFIDENCE_COLOR: Record<Confidence, string> = { low: '#e5484d', medium: '#f5a524', high: '#30a46c' };
 
 let nextRowId = 1;
 const toRows = (raw: string): Row[] =>
@@ -35,6 +35,7 @@ export default function ReviewScreen() {
   const scanId = Number(id);
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const [scan, setScan] = useState<Scan | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
@@ -122,20 +123,20 @@ export default function ReviewScreen() {
         {analyzing ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" />
-            <ThemedText themeColor="textSecondary">Identifying parts… this can take 10–30 seconds.</ThemedText>
+            <ThemedText themeColor="textSecondary">Identifying parts… This can take 10–30 seconds.</ThemedText>
             <Button title="Cancel" kind="secondary" onPress={() => abort.current?.abort()} />
           </View>
         ) : scan.status === 'failed' || scan.status === 'pending' ? (
           <View style={styles.center}>
-            <ThemedText style={{ color: DANGER }}>{scan.error ?? 'Not analyzed yet.'}</ThemedText>
+            <ThemedText themeColor="danger">{scan.error ?? 'Not analyzed yet'}</ThemedText>
             <Button title="Retry" onPress={() => analyze(scan)} />
           </View>
         ) : scan.status === 'saved' ? (
-          <ThemedText themeColor="textSecondary">This scan is already in your inventory.</ThemedText>
+          <ThemedText themeColor="textSecondary">This scan is already in your inventory</ThemedText>
         ) : (
           <>
             <ThemedText themeColor="textSecondary">
-              {rows.length ? 'Check each part. Least certain ones are listed first. Tap a part to edit it.' : 'No parts found. Add them by hand or retake the photo.'}
+              {rows.length ? 'Check each part, starting with the least certain at the top. Tap a part to edit it.' : 'No parts found. Add them by hand or retake the photo.'}
             </ThemedText>
             {rows.map((r) => (
               <ReviewRow key={r.rowId} row={r} inventory={inventory ?? []} onChange={(p) => update(r.rowId, p)} onRemove={() => setRows((rs) => rs.filter((x) => x.rowId !== r.rowId))} />
@@ -145,7 +146,7 @@ export default function ReviewScreen() {
         )}
       </ScrollView>
       {scan.status === 'analyzed' && !analyzing && (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.two }]}>
+        <View style={[styles.footer, { backgroundColor: theme.background, borderColor: theme.backgroundSelected, paddingBottom: insets.bottom + Spacing.two }]}>
           <Button title={summary.label} busy={saving} disabled={!summary.items.length} onPress={save} />
         </View>
       )}
@@ -158,22 +159,21 @@ type RowProps = { row: Row; inventory: Part[]; onChange: (p: Partial<Row>) => vo
 function ReviewRow({ row, inventory, onChange, onRemove }: RowProps) {
   const theme = useTheme();
   const detail = [row.category, row.value, row.package].filter(Boolean).join(' · ');
+  const note = [row.confidence && CONFIDENCE_NOTE[row.confidence], row.quantityIsEstimate && 'Count is an estimate'].filter(Boolean).join(' · ');
   return (
     <View style={[styles.row, { backgroundColor: theme.backgroundElement }]}>
       <View style={styles.rowTop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${row.name || 'new part'}`} style={styles.flex} onPress={() => onChange({ expanded: !row.expanded })}>
-          <View style={styles.nameLine}>
-            {row.confidence && (
-              <View accessibilityLabel={`${row.confidence} confidence`} style={[styles.dot, { backgroundColor: CONFIDENCE_COLOR[row.confidence] }]} />
-            )}
-            <ThemedText numberOfLines={1} style={styles.flex}>
-              {row.name || 'New part'}
-            </ThemedText>
-          </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${row.name || 'new part'}`} style={[styles.flex, styles.about]} onPress={() => onChange({ expanded: !row.expanded })}>
+          <ThemedText numberOfLines={1}>{row.name || 'New part'}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {detail}
-            {row.quantityIsEstimate ? ' · count is an estimate' : ''}
           </ThemedText>
+          {!!note && (
+            <ThemedText type="small" themeColor={row.confidence === 'low' ? 'danger' : 'textSecondary'}>
+              {note}
+            </ThemedText>
+          )}
+          <ResistorBands part={row} />
         </Pressable>
         <Stepper label={row.name} value={row.quantity} onChange={(quantity) => onChange({ quantity })} />
       </View>
@@ -198,8 +198,7 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.four },
   row: { borderRadius: 12, padding: Spacing.three, gap: Spacing.three },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  nameLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  about: { gap: Spacing.one },
   rowActions: { flexDirection: 'row', justifyContent: 'space-between' },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: 1 },
 });

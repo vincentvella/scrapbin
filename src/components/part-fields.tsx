@@ -43,7 +43,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
         <Labeled label="Value" show={labeled} style={styles.half}>
           <Field
             accessibilityLabel="Value"
-            placeholder={labeled ? '10kΩ, 100nF, M3×8mm…' : 'Value (10kΩ)'}
+            placeholder={labeled ? '10kΩ, 100nF, M3×8mm' : 'Value (e.g. 10kΩ)'}
             value={part.value ?? ''}
             onChangeText={(v) => onChange({ ...part, value: v || null })}
           />
@@ -51,7 +51,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
         <Labeled label="Package" show={labeled} style={styles.half}>
           <Field
             accessibilityLabel="Package"
-            placeholder={labeled ? 'DIP-8, 0805, 5mm…' : 'Package (DIP-8)'}
+            placeholder={labeled ? 'DIP-8, 0805, 5mm' : 'Package (e.g. DIP-8)'}
             value={part.package ?? ''}
             onChangeText={(v) => onChange({ ...part, package: v || null })}
           />

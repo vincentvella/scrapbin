@@ -66,7 +66,7 @@ export default function ScanScreen() {
           <ThemedText type="subtitle">Scan parts</ThemedText>
           {hasKey === false ? (
             <View style={styles.gap}>
-              <ThemedText themeColor="textSecondary">Add your Anthropic API key first. Scrapbin sends photos straight to Claude with it.</ThemedText>
+              <ThemedText themeColor="textSecondary">Add your Anthropic API key first. Scrapbin uses it to send photos straight to Claude.</ThemedText>
               <Button title="Open Settings" onPress={() => router.navigate('/settings')} />
             </View>
           ) : (
@@ -101,7 +101,7 @@ export default function ScanScreen() {
                 </Pressable>
               ))}
               <ThemedText type="small" themeColor="textSecondary">
-                Long-press a scan to delete it.
+                Long-press a scan to delete it
               </ThemedText>
             </View>
           )}

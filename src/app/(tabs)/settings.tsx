@@ -24,7 +24,7 @@ export default function SettingsScreen() {
   async function saveKey() {
     const key = draft.trim();
     if (!key.startsWith('sk-ant-')) {
-      Alert.alert('That does not look like an Anthropic key', 'Keys start with sk-ant-.');
+      Alert.alert('That does not look like an Anthropic key', 'Keys start with sk-ant-');
       return;
     }
     await setApiKey(key);
@@ -71,7 +71,7 @@ export default function SettingsScreen() {
             )}
             <ThemedText type="small" themeColor="textSecondary">
               Create a key at console.anthropic.com. It stays in this device&apos;s keychain and is only sent to
-              Anthropic. Scans are billed to your account.
+              Anthropic. Scans are billed to your Anthropic account.
             </ThemedText>
           </View>
 

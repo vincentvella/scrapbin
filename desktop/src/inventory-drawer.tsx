@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
-import { ACCENT, Button, Chip, DANGER, Field } from '@/components/ui';
+import { Button, Chip, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, Scan } from '@/lib/db';
@@ -41,7 +42,6 @@ export function InventoryDrawer(props: Props) {
   const theme = useTheme();
   const q = search.trim().toLowerCase();
   const shown = parts.filter((p) => matches(p, q));
-  const total = parts.reduce((n, p) => n + p.quantity, 0);
   const groups = (category ? [category] : CATEGORIES)
     .map((c) => ({ category: c, parts: shown.filter((p) => p.category === c) }))
     .filter((g) => g.parts.length);
@@ -51,18 +51,13 @@ export function InventoryDrawer(props: Props) {
   return (
     <View style={[styles.drawer, { backgroundColor: theme.backgroundElement, borderColor: theme.backgroundSelected }]}>
       <View style={styles.header}>
-        <View style={styles.flex}>
-          <ThemedText type="smallBold" style={styles.title}>
-            Inventory
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {parts.length} kinds · {formatCount(total)} pieces
-          </ThemedText>
-        </View>
+        <ThemedText type="smallBold" style={[styles.title, styles.flex]}>
+          Inventory
+        </ThemedText>
         <Chip label="Hide" accessibilityLabel="Hide inventory" onPress={onHide} />
       </View>
       <View style={styles.tools}>
-        <Button title="Add photos…" size="small" onPress={onAddPhotos} />
+        <Button title="Add photos…" kind="secondary" size="small" onPress={onAddPhotos} />
         <Field accessibilityLabel="Search parts" placeholder="Search parts" value={search} onChangeText={onSearch} style={styles.searchField} />
         {category && (
           <View style={styles.filter}>
@@ -76,7 +71,7 @@ export function InventoryDrawer(props: Props) {
 
       <ScrollView contentContainerStyle={styles.list}>
         {forIdea.length > 0 && (
-          <View style={[styles.forIdea, { borderColor: ACCENT }]}>
+          <View style={[styles.forIdea, { borderColor: theme.accent }]}>
             <SectionHeading title="For this idea" count={forIdea.length} />
             {forIdea.map((p) => {
               const need = needed!.get(p.id)!;
@@ -84,6 +79,7 @@ export function InventoryDrawer(props: Props) {
               return (
                 <Row
                   key={`n${p.id}`}
+                  part={p}
                   title={p.name}
                   subtitle={`needs ${formatCount(need)}${[p.value, p.package].filter(Boolean).length ? ` · ${[p.value, p.package].filter(Boolean).join(' · ')}` : ''}`}
                   trailing={formatCount(p.quantity)}
@@ -116,6 +112,7 @@ export function InventoryDrawer(props: Props) {
             {g.parts.map((p) => (
               <Row
                 key={p.id}
+                part={p}
                 title={p.name}
                 subtitle={[p.value, p.package].filter(Boolean).join(' · ') || undefined}
                 trailing={formatCount(p.quantity)}
@@ -128,7 +125,7 @@ export function InventoryDrawer(props: Props) {
         ))}
         {!shown.length && (
           <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-            {search ? `Nothing matches “${search}”.` : 'No parts yet. Add photos to start.'}
+            {search ? `Nothing matches “${search}”` : 'No parts yet. Add photos to start.'}
           </ThemedText>
         )}
       </ScrollView>
@@ -140,7 +137,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
     <View style={styles.heading}>
       <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={[styles.headingText, styles.flex]}>
-        {title.toUpperCase()}
+        {title}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {count}
@@ -150,6 +147,8 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
 }
 
 type RowProps = {
+  /** The part this row is for (scans have none). */
+  part?: Part;
   title: string;
   subtitle?: string;
   trailing?: string;
@@ -161,7 +160,7 @@ type RowProps = {
   onPress: () => void;
 };
 
-function Row({ title, subtitle, trailing, selected, marked, warn, onPress }: RowProps) {
+function Row({ part, title, subtitle, trailing, selected, marked, warn, onPress }: RowProps) {
   const theme = useTheme();
   return (
     <Pressable
@@ -170,7 +169,7 @@ function Row({ title, subtitle, trailing, selected, marked, warn, onPress }: Row
       onPress={onPress}
       onAccessibilityTap={onPress}
       style={[styles.row, selected && { backgroundColor: theme.backgroundSelected }]}>
-      <View style={[styles.mark, marked && { backgroundColor: ACCENT }]} />
+      <View style={[styles.mark, marked && { backgroundColor: theme.accent }]} />
       <View style={styles.flex}>
         <ThemedText type="small" numberOfLines={1} style={styles.rowTitle}>
           {title}
@@ -181,8 +180,9 @@ function Row({ title, subtitle, trailing, selected, marked, warn, onPress }: Row
           </ThemedText>
         )}
       </View>
+      {part && <ResistorBands part={part} />}
       {!!trailing && (
-        <ThemedText type="small" style={[styles.qty, warn && { color: DANGER }]}>
+        <ThemedText type="small" themeColor={warn ? 'danger' : 'text'} style={styles.qty}>
           {trailing}
         </ThemedText>
       )}
@@ -196,16 +196,16 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
   title: { fontSize: 17 },
   tools: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
-  searchField: { paddingVertical: 6, fontSize: 14 },
+  searchField: { minHeight: 32, paddingVertical: 4, fontSize: 14 },
   filter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   list: { paddingHorizontal: Spacing.two, paddingBottom: Spacing.four },
   forIdea: { borderLeftWidth: 2, marginTop: Spacing.two, paddingBottom: Spacing.one },
-  heading: { flexDirection: 'row', gap: Spacing.two, paddingHorizontal: Spacing.two, paddingTop: Spacing.three, paddingBottom: Spacing.one },
-  headingText: { fontSize: 11, fontWeight: 700, letterSpacing: 0.6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingRight: Spacing.two, paddingVertical: 5, borderRadius: 6 },
+  heading: { flexDirection: 'row', gap: Spacing.two, paddingHorizontal: Spacing.two, paddingTop: Spacing.four, paddingBottom: Spacing.two },
+  headingText: { fontSize: 12, fontWeight: 500 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingRight: Spacing.two, paddingVertical: 4, borderRadius: 8 },
   mark: { width: 4, alignSelf: 'stretch', borderRadius: 2, marginLeft: 2 },
-  rowTitle: { lineHeight: 18 },
+  rowTitle: { lineHeight: 20 },
   rowSub: { fontSize: 12, lineHeight: 16 },
-  qty: { fontWeight: 700, fontVariant: ['tabular-nums'] },
+  qty: { minWidth: 32, textAlign: 'right', fontWeight: 500, fontVariant: ['tabular-nums'] },
   empty: { padding: Spacing.two },
 });

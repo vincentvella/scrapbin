@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ACCENT, Chip } from '@/components/ui';
+import { Chip } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea, Scan } from '@/lib/db';
@@ -50,7 +50,7 @@ export default function App() {
               {server.error}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              It needs bun and Claude Code (`claude`) on your PATH.
+              It needs bun and Claude Code (claude) on your PATH
             </ThemedText>
           </>
         )}
@@ -133,7 +133,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
   async function addPhotos(paths: readonly string[]) {
     const images = paths.filter(isImage);
     if (!images.length) {
-      Alert.alert('No photos there', 'Drop or choose JPEG, PNG or HEIC images.');
+      Alert.alert('No photos there', 'Drop or choose JPEG, PNG or HEIC images');
       return;
     }
     let last: Scan | null = null;
@@ -238,7 +238,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
           needed={needed}
         />
       )}
-      {dragging && <View pointerEvents="none" style={[styles.dropOverlay, { borderColor: ACCENT }]} />}
+      {dragging && <View pointerEvents="none" style={[styles.dropOverlay, { borderColor: theme.accent }]} />}
     </DropTarget>
   );
 }
@@ -257,5 +257,5 @@ const styles = StyleSheet.create({
   showDrawer: { position: 'absolute', top: Spacing.three, right: Spacing.three, zIndex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.two, padding: Spacing.four },
   error: { maxWidth: 560, textAlign: 'center' },
-  dropOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 3, borderRadius: 12, margin: 6 },
+  dropOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, borderRadius: 12, margin: 8 },
 });

@@ -3,20 +3,20 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Vie
 
 import { MatchPicker } from '@/components/match-picker';
 import { PartFields } from '@/components/part-fields';
+import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, DANGER, Segmented, Stepper } from '@/components/ui';
+import { Button, Chip, Segmented, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useDefaultMatches } from '@/hooks/use-default-matches';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, ReviewItem, Scan } from '@/lib/db';
-import { exactMatch, formatCount, parseDetectedParts, saveSummary, similarParts, type Confidence } from '@/lib/parts';
+import { CONFIDENCE_NOTE, exactMatch, formatCount, parseDetectedParts, saveSummary, similarParts, type Confidence } from '@/lib/parts';
 
 import type { Api } from './server';
 
 type Row = ReviewItem & { rowId: number; matchChecked?: boolean };
 
 const ORDER: Record<Confidence, number> = { low: 0, medium: 1, high: 2 };
-const COLOR: Record<Confidence, string> = { low: '#e5484d', medium: '#f5a524', high: '#30a46c' };
 
 let nextRowId = 1;
 const toRows = (raw: string): Row[] =>
@@ -33,11 +33,11 @@ function destination(row: Row, inventory: Part[]) {
       into,
       text:
         mode === 'set'
-          ? `replaces ${formatCount(into.quantity)} → ${formatCount(row.quantity)}`
-          : `adds to ${formatCount(into.quantity)} → ${formatCount(into.quantity + row.quantity)}`,
+          ? `Replaces your ${formatCount(into.quantity)} with ${formatCount(row.quantity)}`
+          : `Adds to your ${formatCount(into.quantity)}, making ${formatCount(into.quantity + row.quantity)}`,
     };
   }
-  return { into: null, text: similarParts(row, inventory).length ? 'new part · similar ones exist' : 'new part' };
+  return { into: null, text: similarParts(row, inventory).length ? 'New part, but you have similar ones' : 'New part' };
 }
 
 type Props = { api: Api; id: number; photoUrl: (rel: string) => string; onChanged: () => void; onDone: () => void };
@@ -122,7 +122,7 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
         <View style={styles.top}>
           <Image source={{ uri: photoUrl(scan.photo_path) }} style={[styles.photo, { backgroundColor: theme.backgroundElement }]} resizeMode="contain" />
           <View style={styles.summary}>
-            <ThemedText type="subtitle" style={styles.title}>
+            <ThemedText type="subtitle">
               Review scan
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
@@ -131,12 +131,12 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
             {analyzing ? (
               <View style={styles.inline}>
                 <ActivityIndicator />
-                <ThemedText themeColor="textSecondary">Claude Code is identifying parts… (10–60 s)</ThemedText>
+                <ThemedText themeColor="textSecondary">Claude Code is identifying parts… This can take 10–60 seconds.</ThemedText>
               </View>
             ) : scan.status === 'failed' || scan.status === 'pending' ? (
-              <ThemedText style={{ color: DANGER }}>{scan.error ?? 'Not analyzed yet.'}</ThemedText>
+              <ThemedText themeColor="danger">{scan.error ?? 'Not analyzed yet'}</ThemedText>
             ) : scan.status === 'saved' ? (
-              <ThemedText themeColor="textSecondary">This scan is already in your inventory.</ThemedText>
+              <ThemedText themeColor="textSecondary">This scan is already in your inventory</ThemedText>
             ) : (
               <ThemedText>
                 {rows.length
@@ -179,7 +179,6 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
                 key={r.rowId}
                 row={r}
                 where={dest[i].text}
-                existing={!!dest[i].into}
                 open={open === r.rowId}
                 inventory={inv}
                 onToggle={() => setOpen(open === r.rowId ? null : r.rowId)}
@@ -214,7 +213,6 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
 type RowProps = {
   row: Row;
   where: string;
-  existing: boolean;
   open: boolean;
   inventory: Part[];
   onToggle: () => void;
@@ -222,26 +220,25 @@ type RowProps = {
   onRemove: () => void;
 };
 
-function ReviewRow({ row, where, existing, open, inventory, onToggle, onChange, onRemove }: RowProps) {
+function ReviewRow({ row, where, open, inventory, onToggle, onChange, onRemove }: RowProps) {
   const theme = useTheme();
+  const note = row.confidence && CONFIDENCE_NOTE[row.confidence];
   const detail = [row.value, row.package].filter(Boolean).join(' · ');
   return (
     <View style={[styles.row, { borderColor: theme.backgroundSelected }, open && { backgroundColor: theme.backgroundElement }]}>
       <View style={styles.rowLine}>
-        <View
-          accessibilityLabel={row.confidence ? `${row.confidence} confidence` : 'added by hand'}
-          style={[styles.dot, { backgroundColor: row.confidence ? COLOR[row.confidence] : theme.textSecondary }]}
-        />
         <View style={styles.flex}>
           <ThemedText type="small" numberOfLines={1} style={styles.name}>
             {row.name || 'New part'}
             {detail ? <ThemedText type="small" themeColor="textSecondary">{`  ${detail}`}</ThemedText> : null}
           </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={[styles.where, existing && styles.whereExisting]}>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.where}>
+            {note && <ThemedText type="small" themeColor={row.confidence === 'low' ? 'danger' : 'textSecondary'} style={styles.where}>{`${note} · `}</ThemedText>}
             {where}
-            {row.quantityIsEstimate ? ' · count is an estimate' : ''}
+            {row.quantityIsEstimate ? ' · Count is an estimate' : ''}
           </ThemedText>
         </View>
+        <ResistorBands part={row} />
         <Stepper label={row.name || 'new part'} value={row.quantity} onChange={(quantity) => onChange({ quantity })} />
         <Chip label={open ? 'Done' : 'Edit'} selected={open} accessibilityLabel={`${open ? 'Done editing' : 'Edit'} ${row.name}`} onPress={onToggle} />
       </View>
@@ -250,7 +247,7 @@ function ReviewRow({ row, where, existing, open, inventory, onToggle, onChange, 
           <PartFields labeled part={row} onChange={(p) => onChange(p)} />
           <MatchPicker item={row} inventory={inventory} onChange={(target) => onChange({ target })} />
           <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${row.name}`} onPress={onRemove} onAccessibilityTap={onRemove} style={styles.removeLink}>
-            <ThemedText type="small" style={{ color: DANGER }}>
+            <ThemedText type="small" themeColor="danger">
               Remove from this scan
             </ThemedText>
           </Pressable>
@@ -266,17 +263,14 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', gap: Spacing.four },
   photo: { width: 300, height: 225, borderRadius: 12 },
   summary: { flex: 1, gap: Spacing.two },
-  title: { fontSize: 26, lineHeight: 32 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   bulk: { gap: Spacing.one },
   bulkControl: { maxWidth: 460 },
   table: { borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
-  row: { borderBottomWidth: 1 },
+  row: { borderTopWidth: 1, marginTop: -1 },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  name: { fontWeight: 600 },
+  name: { fontWeight: 500 },
   where: { fontSize: 12, lineHeight: 16 },
-  whereExisting: { color: '#30a46c' },
   editor: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.three, gap: Spacing.three },
   removeLink: { alignSelf: 'flex-start' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two, borderTopWidth: 1 },

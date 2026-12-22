@@ -19,6 +19,8 @@ export type Category = (typeof CATEGORIES)[number];
 
 export const CONFIDENCES = ['high', 'medium', 'low'] as const;
 export type Confidence = (typeof CONFIDENCES)[number];
+/** What a review row says about a detection; a sure one needs no note. */
+export const CONFIDENCE_NOTE: Record<Confidence, string | null> = { high: null, medium: 'Medium confidence', low: 'Low confidence' };
 
 export type DetectedPart = {
   name: string;

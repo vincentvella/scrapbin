@@ -28,7 +28,7 @@ export function MatchPicker({ item, inventory, onChange }: Props) {
     <View style={styles.wrap}>
       {exact ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Matches {exact.name} in your inventory (you have {exact.quantity}).
+          Matches {exact.name} in your inventory (you have {exact.quantity})
         </ThemedText>
       ) : (
         <>
@@ -53,7 +53,7 @@ export function MatchPicker({ item, inventory, onChange }: Props) {
           value={mode}
           onChange={(m) => onChange({ partId: chosen.id, mode: m })}
           options={[
-            { value: 'add', label: `Add ${item.quantity} (→ ${chosen.quantity + item.quantity})` },
+            { value: 'add', label: `Add ${item.quantity} (makes ${chosen.quantity + item.quantity})` },
             { value: 'set', label: `Replace with ${item.quantity}` },
           ]}
         />

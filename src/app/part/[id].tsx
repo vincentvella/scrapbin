@@ -110,5 +110,5 @@ const styles = StyleSheet.create({
   notes: { minHeight: 80, textAlignVertical: 'top' },
   gap: { gap: Spacing.two },
   scan: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.two, borderRadius: 12 },
-  thumb: { width: 44, height: 44, borderRadius: 6 },
+  thumb: { width: 44, height: 44, borderRadius: 8 },
 });
