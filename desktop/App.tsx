@@ -10,7 +10,8 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea, Scan } from '@/lib/db';
 import type { Category } from '@/lib/parts';
 
-import { BrainstormPanel, IdeaDetail, type BrainstormJob } from './src/ideas-panel';
+import { BrainstormPanel, IdeaDetail } from './src/ideas-panel';
+import type { BrainstormJob } from './src/jobs';
 import { PartPanel } from './src/part-panel';
 import { ScanPanel } from './src/scan-panel';
 import { Overview } from './src/overview';
@@ -197,6 +198,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             idea={openIdea}
             jobs={jobs.filter((j) => j.ideaId === openIdea.id)}
             inventory={inventory}
+            photoUrl={photoUrl}
             onOpenPart={(id) => select({ kind: 'part', id })}
             onChanged={() => refresh().catch(() => {})}
             onDeleted={() => (openIdea.saved ? backHome() : select({ kind: 'brainstorm' }))}

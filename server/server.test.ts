@@ -13,9 +13,10 @@ beforeAll(async () => {
   const fake = join(dir, 'fake-claude');
   const out = { structured_output: { parts: [{ name: 'NE555 timer', category: 'IC', value: null, package: 'DIP-8', quantity: 2, quantityIsEstimate: false, confidence: 'high', notes: null }] } };
   const ideas = { structured_output: { ideas: [{ title: 'Blinky', summary: 'Blinks.', difficulty: 'easy', hours: 1, uses: [{ partId: 1, quantity: 1, role: 'timer' }, { partId: 42, quantity: 1, role: 'made up' }], missing: [], steps: ['Wire it'] }] } };
+  const guide = { structured_output: { title: 'Blinky', devices: [{ id: 'Pump', kind: 'other', name: 'Water pump', pads: ['+'] }], nets: [['R1.1', '@Pump +']], steps: [{ text: 'Fit the resistor.', add: [{ id: 'R1', kind: 'resistor', value: '1k', size: null, color: null, holes: ['c2', 'c6'] }, { id: 'W1', kind: 'wire', value: null, size: null, color: 'red', holes: ['a2', '@Pump +'] }] }, { text: 'Join them.', add: [{ id: 'T1', kind: 'trace', value: null, size: null, color: null, holes: ['a2', 'c2'] }] }] } };
   // Answers brainstorms (their schema mentions "ideas") and photo scans differently; a scan takes 1s, longer than an upload,
   // so a batch's analyses overlap.
-  writeFileSync(fake, `#!/bin/sh\ncase "$*" in *'Revise this'*) echo '{"structured_output":{"ideas":[{"title":"Blinky v2","summary":"Blinks faster.","difficulty":"easy","hours":1,"uses":[],"missing":[],"steps":["Swap the cap"]}]}}';; *'nothing usable'*) echo '{"structured_output":{"ideas":[]}}';; *'"ideas"'*) echo '${JSON.stringify(ideas)}';; *) sleep 1; echo '${JSON.stringify(out)}';; esac\n`);
+  writeFileSync(fake, `#!/bin/sh\ncase "$*" in *'Revise this'*) echo '{"structured_output":{"ideas":[{"title":"Blinky v2","summary":"Blinks faster.","difficulty":"easy","hours":1,"uses":[],"missing":[],"steps":["Swap the cap"]}]}}';; *'step-by-step guide'*) echo '${JSON.stringify(guide)}';; *'nothing usable'*) echo '{"structured_output":{"ideas":[]}}';; *'"ideas"'*) echo '${JSON.stringify(ideas)}';; *) sleep 1; echo '${JSON.stringify(out)}';; esac\n`);
   chmodSync(fake, 0o755);
   // A real image for sips to convert.
   Bun.spawnSync(['sips', '-s', 'format', 'png', '/System/Library/Desktop Pictures/Mac Blue.heic', '--out', join(dir, 'in.png')]);
@@ -95,6 +96,29 @@ test('a brainstorm runs in the background, saves its ideas as drafts, and they c
   for (let i = 0; i < 100 && (await body(call('/ideas/jobs'))).length; i++) await Bun.sleep(50);
   const [revised] = await body(call('/ideas'));
   expect(revised).toMatchObject({ id: list[0].id, title: 'Blinky v2', request: 'something blinky', saved: false }); // same idea, new content
+
+  // A build guide: checked, stored, drawn as PNGs, and dropped when the idea changes.
+  const [{ id }] = list;
+  const jobsDone = async () => { for (let i = 0; i < 100 && (await body(call('/ideas/jobs'))).some((j: { error: string | null }) => !j.error); i++) await Bun.sleep(50); };
+  const make = (board: string) => call(`/ideas/${id}/guide`, { method: 'POST', body: JSON.stringify({ board }) });
+  expect((await call(`/ideas/${id}/guide`)).status).toBe(404);
+  expect((await make('toString')).status).toBe(400);
+  expect(await body(make('perf4x6'))).toMatchObject({ kind: 'guide', ideaId: id, error: null });
+  expect((await make('perf4x6')).status).toBe(409); // one at a time
+  expect((await call(`/ideas/${id}/refine`, { method: 'POST', body: JSON.stringify({ feedback: 'x' }) })).status).toBe(409);
+  await jobsDone();
+  expect(await body(call('/ideas/jobs'))).toEqual([]);
+  expect((await body(call('/ideas')))[0].hasGuide).toBe(true);
+  const guide = await body(call(`/ideas/${id}/guide`));
+  expect(guide).toMatchObject({ title: 'Blinky', board: '4×6 cm perfboard', steps: [{ text: 'Fit the resistor.' }, { text: 'Join them.' }] });
+  expect(guide.needs).toContain('1× Water pump');
+  const png = await fetch(`${base}/photos/guides/${id}/1-dark.png?token=${TOKEN}`);
+  expect(png.headers.get('content-type')).toBe('image/png');
+  expect(new Uint8Array(await png.arrayBuffer()).slice(1, 4)).toEqual(new Uint8Array([80, 78, 71]));
+  expect((await fetch(`${base}/photos/guides/${id}/1-dark.png`)).status).toBe(401);
+  await call(`/ideas/${id}/refine`, { method: 'POST', body: JSON.stringify({ feedback: 'again' }) });
+  await jobsDone();
+  expect((await body(call('/ideas')))[0].hasGuide).toBe(false);
 
   await call(`/ideas/${list[0].id}/rate`, { method: 'POST', body: JSON.stringify({ liked: true, note: 'love blinkies' }) });
   expect((await body(call('/ideas')))[0].saved).toBe(true);

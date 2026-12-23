@@ -6,9 +6,11 @@ import { homedir } from 'node:os';
 import { join, normalize } from 'node:path';
 
 import * as db from '../src/lib/db';
+import { BOARDS, type BoardName } from '../src/lib/guide';
 import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
+import { stepPng, viewGuide, writeGuide } from './guide';
 import { openDb } from './sqlite';
 
 const TOKEN = process.env.SCRAPBIN_TOKEN;
@@ -89,13 +91,14 @@ async function runAnalysis(id: number) {
 // answers at once; GET /ideas/jobs lists those still running and those that
 // failed (kept until dismissed, so the error can be read). A finished one saves
 // its ideas as drafts and leaves the list. Refining an idea (POST /ideas/:id/refine)
-// is the same kind of job, with `ideaId` set and `request` holding the feedback.
-type Brainstorm = { id: number; request: string; ideaId: number | null; started_at: string; error: string | null };
+// is the same kind of job, with `ideaId` set and `request` holding the feedback. So is laying out
+// its build guide (POST /ideas/:id/guide), with `request` naming the board.
+type Brainstorm = { id: number; kind: 'ideas' | 'refine' | 'guide'; request: string; ideaId: number | null; started_at: string; error: string | null };
 let brainstorms: Brainstorm[] = [];
 let nextBrainstorm = 1;
 
-function startJob(request: string, ideaId: number | null, work: () => Promise<void>) {
-  const job: Brainstorm = { id: nextBrainstorm++, request, ideaId, started_at: new Date().toISOString(), error: null };
+function startJob(kind: Brainstorm['kind'], request: string, ideaId: number | null, work: () => Promise<void>) {
+  const job: Brainstorm = { id: nextBrainstorm++, kind, request, ideaId, started_at: new Date().toISOString(), error: null };
   brainstorms.push(job);
   void work().then(
     () => (brainstorms = brainstorms.filter((j) => j.id !== job.id)),
@@ -105,7 +108,7 @@ function startJob(request: string, ideaId: number | null, work: () => Promise<vo
 }
 
 const startBrainstorm = (request: string) =>
-  startJob(request, null, async () => {
+  startJob('ideas', request, null, async () => {
     const parts = await db.listParts(sql, '');
     const ideas = parseIdeas(await brainstormIdeas(inventoryText(parts), request, tasteText(await db.listTaste(sql))), new Set(parts.map((p) => p.id)));
     if (!ideas.length) throw new Error('Claude came back without any usable ideas. Try again or reword the request.');
@@ -113,14 +116,29 @@ const startBrainstorm = (request: string) =>
   });
 
 const startRefine = (id: number, feedback: string) =>
-  startJob(feedback, id, async () => {
+  startJob('refine', feedback, id, async () => {
     const current = (await db.listIdeas(sql)).find((i) => i.id === id);
     if (!current) throw new Error('That idea was deleted.');
-    const { id: _, request: _r, created_at: _c, saved: _s, ...idea } = current;
+    const { id: _, request: _r, created_at: _c, saved: _s, hasGuide: _g, ...idea } = current;
     const parts = await db.listParts(sql, '');
     const [revised] = parseIdeas(await refineIdea(inventoryText(parts), idea, feedback, tasteText(await db.listTaste(sql))), new Set(parts.map((p) => p.id)));
     if (!revised) throw new Error('Claude came back without a revised idea. Try again or reword the feedback.');
     await db.updateIdea(sql, id, revised);
+  });
+
+const running = (id: number) => brainstorms.find((j) => j.ideaId === id && !j.error);
+
+const startGuide = (idea: db.SavedIdea, board: BoardName) =>
+  startJob('guide', board, idea.id, async () => {
+    const parts = new Map((await db.listParts(sql, '')).map((p) => [p.id, p]));
+    const lines = [
+      ...idea.uses.flatMap((u) => {
+        const p = parts.get(u.partId);
+        return p ? [`${p.name} | ${p.value ?? '-'} | ${p.package ?? '-'} | ${u.quantity} | ${u.role}`] : [];
+      }),
+      ...idea.missing.map((m) => `${m.name} (to buy) | - | - | ${m.quantity} | ${m.why}`),
+    ];
+    await db.saveGuide(sql, idea.id, await writeGuide(idea, lines.join('\n'), board));
   });
 
 // Background queue: analyze pending scans oldest first, two at a time (Claude Code handles that fine,
@@ -245,7 +263,20 @@ const server = Bun.serve({
         case 'POST /ideas/:id/refine': {
           const feedback = str(((await req.json()) as { feedback?: unknown }).feedback);
           if (!feedback) return fail('Say what should change.');
+          if (running(id)) return fail('Claude is already working on this idea. Wait for it to finish.', 409); // a guide must match the idea it was made from
           return json(startRefine(id, feedback), 202);
+        }
+        case 'POST /ideas/:id/guide': {
+          const { board } = (await req.json()) as { board?: unknown };
+          if (typeof board !== 'string' || !Object.hasOwn(BOARDS, board)) return fail('Choose a board.');
+          const idea = (await db.listIdeas(sql)).find((i) => i.id === id);
+          if (!idea) return fail('That idea was deleted.', 404);
+          if (running(id)) return fail('Claude is already working on this idea. Wait for it to finish.', 409);
+          return json(startGuide(idea, board as BoardName), 202);
+        }
+        case 'GET /ideas/:id/guide': {
+          const guide = await db.getGuide(sql, id);
+          return guide ? json(viewGuide(guide)) : fail('This idea has no build guide yet.', 404);
         }
         case 'DELETE /ideas/:id':
           await db.deleteIdea(sql, id);
@@ -256,6 +287,13 @@ const server = Bun.serve({
           if (scan && existsSync(abs(scan.photo_path))) unlinkSync(abs(scan.photo_path));
           return json({ ok: true });
         }
+      }
+      // /photos/guides/<idea>/<step>-<light|dark>.png, under /photos so <Image> may load it.
+      const picture = url.pathname.match(/^\/photos\/guides\/(\d+)\/(\d+)-(light|dark)\.png$/);
+      if (req.method === 'GET' && picture) {
+        const guide = await db.getGuide(sql, Number(picture[1]));
+        if (!guide) return fail('not found', 404);
+        return new Response(await stepPng(guide, Number(picture[2]), picture[3] as 'light' | 'dark'), { headers: { 'content-type': 'image/png' } });
       }
       if (req.method === 'GET' && parts[0] === 'photos') {
         const rel = normalize(parts.slice(1).join('/'));

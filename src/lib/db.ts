@@ -101,6 +101,11 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
         created_at TEXT NOT NULL
       );
     `),
+  // 6: a step-by-step build guide per idea
+  async (db) => {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(ideas)`);
+    if (!cols.some((c) => c.name === 'guide_json')) await db.execAsync(`ALTER TABLE ideas ADD COLUMN guide_json TEXT`);
+  },
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -237,7 +242,7 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
 // Ideas
 
 /** An idea from a brainstorm: a draft until `saved`. */
-export type SavedIdea = Idea & { id: number; request: string | null; created_at: string; saved: boolean };
+export type SavedIdea = Idea & { id: number; request: string | null; created_at: string; saved: boolean; hasGuide: boolean };
 
 export async function saveIdeas(db: SQLiteDatabase, request: string, ideas: Idea[]) {
   const ts = now();
@@ -249,10 +254,10 @@ export async function saveIdeas(db: SQLiteDatabase, request: string, ideas: Idea
 }
 
 export async function listIdeas(db: SQLiteDatabase): Promise<SavedIdea[]> {
-  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string; saved: number }>(
-    `SELECT * FROM ideas ORDER BY created_at DESC, id`,
+  const rows = await db.getAllAsync<{ id: number; request: string | null; idea_json: string; created_at: string; saved: number; has_guide: number }>(
+    `SELECT id, request, idea_json, created_at, saved, guide_json IS NOT NULL AS has_guide FROM ideas ORDER BY created_at DESC, id`,
   );
-  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at, saved: !!r.saved }));
+  return rows.map((r) => ({ ...(JSON.parse(r.idea_json) as Idea), id: r.id, request: r.request, created_at: r.created_at, saved: !!r.saved, hasGuide: !!r.has_guide }));
 }
 
 // Taste: a rating of an idea (liked 1/0, with the idea's title and summary) or a plain note (liked null).
@@ -281,9 +286,15 @@ export async function rateIdea(db: SQLiteDatabase, id: number, liked: boolean, n
   });
 }
 
-/** Replace an idea's content (after refining it), keeping its id and whether it's saved. */
+/** Replace an idea's content (after refining it), keeping its id and whether it's saved. Its guide was for the old version, so it goes. */
 export const updateIdea = (db: SQLiteDatabase, id: number, idea: Idea) =>
-  db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', JSON.stringify(idea), id);
+  db.runAsync('UPDATE ideas SET idea_json = ?, guide_json = NULL WHERE id = ?', JSON.stringify(idea), id);
+
+export const getGuide = async (db: SQLiteDatabase, id: number) =>
+  (await db.getFirstAsync<{ guide_json: string | null }>('SELECT guide_json FROM ideas WHERE id = ?', id))?.guide_json ?? null;
+
+export const saveGuide = (db: SQLiteDatabase, id: number, guide: object) =>
+  db.runAsync('UPDATE ideas SET guide_json = ? WHERE id = ?', JSON.stringify(guide), id);
 
 export const deleteIdea = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM ideas WHERE id = ?', id);
 

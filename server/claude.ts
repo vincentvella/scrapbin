@@ -10,7 +10,7 @@ const TIMEOUT_MS = 300_000;
 type Run = { prompt: string; system: string; schema: object; readDir?: string };
 
 /** Runs one prompt and returns the JSON text of its structured output; throws with a readable message. */
-async function runClaude({ prompt, system, schema, readDir }: Run): Promise<string> {
+export async function runClaude({ prompt, system, schema, readDir }: Run): Promise<string> {
   const tools = readDir
     ? ['--tools', 'Read', '--allowedTools', `Read(${readDir}/**)`] // only the Read tool, only inside this folder
     : ['--tools', ''];

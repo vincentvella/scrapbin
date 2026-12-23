@@ -6,7 +6,10 @@ import { Button, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea, Taste } from '@/lib/db';
+import { BOARDS, type BoardName } from '@/lib/guide';
 
+import { GuidePanel, GuideSection } from './guide-panel';
+import { complain, JobStatus, since, type BrainstormJob } from './jobs';
 import type { Api } from './server';
 
 export const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
@@ -28,12 +31,8 @@ function IdeaFacts({ idea, inventory }: { idea: SavedIdea; inventory: Map<number
   );
 }
 
-/** A brainstorm the server is running (or that failed; then `error` says why). With `ideaId` it's refining that idea and `request` is the feedback. */
-export type BrainstormJob = { id: number; request: string; ideaId: number | null; started_at: string; error: string | null };
-
 const startRefine = (api: Api, id: number, feedback: string) => api(`/ideas/${id}/refine`, { method: 'POST', body: { feedback } });
 const deleteIdea = (api: Api, id: number) => api(`/ideas/${id}`, { method: 'DELETE' });
-const complain = (title: string) => (e: unknown) => Alert.alert(title, e instanceof Error ? e.message : String(e));
 
 /** Keep moves an idea to the sidebar, Pass drops it. Claude remembers both, and the why. */
 function RateBar({ api, idea, onRated }: { api: Api; idea: SavedIdea; onRated: (liked: boolean) => void }) {
@@ -123,11 +122,6 @@ type BrainstormProps = {
   onOpenIdea: (id: number) => void;
 };
 
-const since = (iso: string) => {
-  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-};
-
 /** Ask Claude Code for project ideas built from the inventory. Runs in the background; leave whenever you like. */
 export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged, onOpenIdea }: BrainstormProps) {
   const theme = useTheme();
@@ -155,7 +149,8 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
   async function retry(j: BrainstormJob) {
     await dismiss(j.id);
     if (j.ideaId === null) return start(j.request);
-    await startRefine(api, j.ideaId, j.request).catch(complain('Could not start refining'));
+    if (j.kind === 'guide') await api(`/ideas/${j.ideaId}/guide`, { method: 'POST', body: { board: j.request } }).catch(complain('Could not start the build guide'));
+    else await startRefine(api, j.ideaId, j.request).catch(complain('Could not start refining'));
     onChanged();
   }
 
@@ -168,7 +163,8 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
 
   const label = (j: BrainstormJob) => {
     if (j.ideaId === null) return `Brainstorm${j.request ? ` “${j.request}”` : ''}`;
-    return `Refining “${ideas.find((i) => i.id === j.ideaId)?.title ?? 'an idea'}” (${j.request})`;
+    const title = ideas.find((i) => i.id === j.ideaId)?.title ?? 'an idea';
+    return j.kind === 'guide' ? `Build guide for “${title}” (${BOARDS[j.request as BoardName].label})` : `Refining “${title}” (${j.request})`;
   };
   const running = jobs.filter((j) => !j.error);
   const failed = jobs.filter((j) => j.error);
@@ -267,9 +263,10 @@ export function BrainstormPanel({ api, ideas, jobs, newIds, inventory, onChanged
 type DetailProps = {
   api: Api;
   idea: SavedIdea;
-  /** Refine jobs for this idea. */
+  /** Refine and build guide jobs for this idea. */
   jobs: BrainstormJob[];
   inventory: Map<number, Part>;
+  photoUrl: (rel: string) => string;
   onOpenPart: (id: number) => void;
   onChanged: () => void;
   onDeleted: () => void;
@@ -278,11 +275,12 @@ type DetailProps = {
 };
 
 /** One idea, in full: what it uses from the inventory, what to buy, how to build it. Save it if it's a draft, or ask Claude to rework it. */
-export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, onDeleted, onRated }: DetailProps) {
+export function IdeaDetail({ api, idea, jobs, inventory, photoUrl, onOpenPart, onChanged, onDeleted, onRated }: DetailProps) {
   const theme = useTheme();
   const [feedback, setFeedback] = useState('');
-  const refining = jobs.find((j) => !j.error);
-  const failed = jobs.filter((j) => j.error);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const refines = jobs.filter((j) => j.kind === 'refine');
+  const refining = refines.some((j) => !j.error);
 
   function remove() {
     if (!idea.saved) return deleteIdea(api, idea.id).then(onDeleted, complain('Could not discard'));
@@ -300,10 +298,7 @@ export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, 
     }, complain('Could not start refining'));
   }
 
-  async function dismiss(id: number) {
-    await api(`/ideas/jobs/${id}`, { method: 'DELETE' }).catch(() => {});
-    onChanged();
-  }
+  if (guideOpen && idea.hasGuide) return <GuidePanel api={api} idea={idea} photoUrl={photoUrl} onClose={() => setGuideOpen(false)} />;
 
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -330,14 +325,7 @@ export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, 
 
       <View style={styles.gap}>
         <ThemedText type="smallBold">Refine</ThemedText>
-        {refining ? (
-          <View style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
-            <ActivityIndicator />
-            <ThemedText type="small" style={styles.flex}>
-              Reworking it for “{refining.request}”… {since(refining.started_at)} so far
-            </ThemedText>
-          </View>
-        ) : (
+        {!refining && (
           <View style={styles.ask}>
             <Field
               accessibilityLabel="What should change"
@@ -347,18 +335,13 @@ export function IdeaDetail({ api, idea, jobs, inventory, onOpenPart, onChanged, 
               onSubmitEditing={refine}
               style={styles.flex}
             />
-            <Button title="Refine" disabled={!feedback.trim()} onPress={refine} />
+            <Button title="Refine" disabled={!feedback.trim() || jobs.some((j) => !j.error)} onPress={refine} />
           </View>
         )}
-        {failed.map((j) => (
-          <View key={j.id} style={[styles.job, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="small" themeColor="danger" style={styles.flex}>
-              Refining for “{j.request}” failed: {j.error}
-            </ThemedText>
-            <Button title="Dismiss" kind="secondary" size="small" onPress={() => dismiss(j.id)} />
-          </View>
-        ))}
+        {refines.map((j) => <JobStatus key={j.id} api={api} job={j} label={`Reworking it for “${j.request}”`} onChanged={onChanged} />)}
       </View>
+
+      <GuideSection api={api} idea={idea} jobs={jobs} onChanged={onChanged} onOpen={() => setGuideOpen(true)} />
 
       <View style={styles.gap}>
         <ThemedText type="smallBold">From your inventory</ThemedText>
