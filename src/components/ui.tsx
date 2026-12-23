@@ -15,7 +15,7 @@ type ButtonProps = {
 
 export function Button({ title, onPress, kind = 'primary', disabled, busy, size = 'regular' }: ButtonProps) {
   const theme = useTheme();
-  const bg = kind === 'primary' ? theme.accent : theme.backgroundSelected;
+  const bg = kind === 'primary' ? theme.accentFill : theme.backgroundSelected;
   const fg = kind === 'primary' ? theme.onAccent : kind === 'danger' ? theme.danger : theme.text;
   return (
     <Pressable
@@ -53,7 +53,7 @@ export function Chip({ label, selected, onPress, accessibilityLabel }: ChipProps
       accessibilityState={{ selected }}
       onPress={onPress}
       onAccessibilityTap={onPress}
-      style={[styles.chip, { backgroundColor: selected ? theme.accent : theme.backgroundSelected }]}>
+      style={[styles.chip, { backgroundColor: selected ? theme.accentFill : theme.backgroundSelected }]}>
       <ThemedText type="small" style={selected && { color: theme.onAccent }}>
         {label}
       </ThemedText>
@@ -101,7 +101,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
             accessibilityState={{ checked: selected }}
             onPress={press}
             onAccessibilityTap={press}
-            style={[styles.segment, !vertical && styles.segmentFlex, selected && { backgroundColor: theme.accent }]}>
+            style={[styles.segment, !vertical && styles.segmentFlex, selected && { backgroundColor: theme.accentFill }]}>
             <ThemedText type="small" numberOfLines={2} style={[styles.segmentText, !vertical && styles.centered, selected && { color: theme.onAccent, fontWeight: 500 }]}>
               {o.label}
             </ThemedText>

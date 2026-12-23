@@ -1,24 +1,29 @@
 import { Platform } from 'react-native';
 
-/** Neutral graphite surfaces with one copper accent. `accent` and `danger` are readable as text on every surface of their scheme. */
+/**
+ * Warm near-neutral surfaces with one copper accent, matching the app icon. `accent` and `danger` are readable as text on
+ * every surface of their scheme; `accentFill` is for large areas (buttons, bars), with `onAccent` text on it.
+ */
 export const Colors = {
   light: {
-    text: '#171717',
-    background: '#fafafa',
-    backgroundElement: '#f0f0f1',
-    backgroundSelected: '#e2e2e4',
-    textSecondary: '#5a5a5f',
+    text: '#1c1815',
+    background: '#faf8f5',
+    backgroundElement: '#f2eeea',
+    backgroundSelected: '#e5dfd9',
+    textSecondary: '#5f5751',
     accent: '#96491f',
-    onAccent: '#ffffff',
+    accentFill: '#cf8252',
+    onAccent: '#1d110a',
     danger: '#b9252b',
   },
   dark: {
-    text: '#ededed',
-    background: '#141415',
-    backgroundElement: '#1c1c1e',
-    backgroundSelected: '#2b2b2e',
-    textSecondary: '#a1a1a6',
+    text: '#f0ebe6',
+    background: '#181310',
+    backgroundElement: '#221b17',
+    backgroundSelected: '#332a24',
+    textSecondary: '#ada299',
     accent: '#dc9163',
+    accentFill: '#dc9163',
     onAccent: '#1d110a',
     danger: '#f27a7d',
   },

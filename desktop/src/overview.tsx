@@ -49,7 +49,7 @@ export function Overview({ parts, dragging, category, onPickCategory, onAddPhoto
                   {CATEGORY_LABELS[t.category]}
                 </ThemedText>
                 <View style={styles.track}>
-                  <View style={[styles.bar, { width: `${(t.units / most) * 100}%`, backgroundColor: selected ? theme.accent : theme.textSecondary }]} />
+                  <View style={[styles.bar, { width: `${(t.units / most) * 100}%`, backgroundColor: theme.accentFill, opacity: category && !selected ? 0.35 : 1 }]} />
                 </View>
                 <ThemedText type="small" style={styles.units}>
                   {formatCount(t.units)}
