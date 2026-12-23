@@ -1,13 +1,33 @@
 {
   "fill": {
-    "solid": "srgb:0.10980,0.10980,0.11765,1.00000"
+    "solid": "srgb:0.81176,0.50980,0.32157,1.00000"
   },
   "groups": [
     {
       "layers": [
         {
           "image-name": "resistor.png",
-          "name": "resistor"
+          "name": "resistor",
+          "glass": false
+        },
+        {
+          "image-name": "leads.png",
+          "name": "leads",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.66275,0.67059,0.69020,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.66275,0.67059,0.69020,1.00000"
+              }
+            }
+          ]
         }
       ],
       "shadow": {
