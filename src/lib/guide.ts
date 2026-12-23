@@ -1,11 +1,23 @@
 // The boards a build guide can be laid out on (pure, shared by the Mac app and its server).
 
-/** Hole counts are the usual ones for these sizes. */
+/** What `type` and `size` say together, in the picker. Hole counts are the usual ones for these sizes. */
 export const BOARDS = {
-  breadboard: { label: 'Breadboard', board: { kind: 'breadboard' } },
-  perf4x6: { label: '4×6 cm perfboard', board: { kind: 'perfboard', columns: 20, rows: 14 } },
-  perf5x7: { label: '5×7 cm perfboard', board: { kind: 'perfboard', columns: 24, rows: 18 } },
-  perf3x7: { label: '3×7 cm perfboard', board: { kind: 'perfboard', columns: 24, rows: 10 } },
+  breadboard: { type: 'Breadboard', size: 'Half', label: 'Half-size breadboard', board: { kind: 'breadboard' } },
+  breadboardFull: { type: 'Breadboard', size: 'Full', label: 'Full-size breadboard', board: { kind: 'breadboard', size: 'full' } },
+  breadboardMini: { type: 'Breadboard', size: 'Mini', label: 'Mini breadboard', board: { kind: 'breadboard', size: 'mini' } },
+  perf5x7: { type: 'Perfboard', size: '5×7 cm', label: '5×7 cm perfboard', board: { kind: 'perfboard', columns: 24, rows: 18 } },
+  perf4x6: { type: 'Perfboard', size: '4×6 cm', label: '4×6 cm perfboard', board: { kind: 'perfboard', columns: 20, rows: 14 } },
+  perf3x7: { type: 'Perfboard', size: '3×7 cm', label: '3×7 cm perfboard', board: { kind: 'perfboard', columns: 24, rows: 10 } },
+  perf1in: {
+    type: 'Perfboard',
+    size: '1 inch',
+    label: '1 inch perfboard (9×9 holes)',
+    board: { kind: 'perfboard', columns: 9, rows: 9 },
+    note: 'The real board is printed with A to I across the top and 1 to 9 down the side. In step 1, tell the reader to give it a quarter turn anticlockwise, so A is at the bottom left and its letters and numbers match the drawing.',
+  },
+  stripsBreadboard: { type: 'Joined strips', size: 'Breadboard style', label: 'Solderable breadboard', board: { kind: 'protoboard', name: 'solderable breadboard' } },
+  strips7x7: { type: 'Joined strips', size: '7×7 holes', label: '7×7 strip board', board: { kind: 'protoboard', name: '7x7 strips' } },
+  strips4x4: { type: 'Joined strips', size: '4×4 holes', label: '4×4 strip board', board: { kind: 'protoboard', name: '4x4 strips' } },
 } as const;
 export type BoardName = keyof typeof BOARDS;
 

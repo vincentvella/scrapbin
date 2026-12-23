@@ -14,8 +14,9 @@ const TRIES = 4;
 
 /** A checked guide for the idea's electronics. `parts` lists what the idea uses, one per line. */
 export async function writeGuide(idea: SavedIdea, parts: string, boardName: BoardName): Promise<Guide> {
-  const { board, label } = BOARDS[boardName];
-  const task = `Project:\n${JSON.stringify({ title: idea.title, summary: idea.summary, steps: idea.steps })}\n\nParts to use (name | value | package | quantity | role):\n${parts}\n\nMake the guide for its electronics on one ${label}. If the project has several boards, make the main one and say so in the first step.`;
+  const { board, label, ...rest } = BOARDS[boardName];
+  const note = 'note' in rest ? ` ${rest.note}` : '';
+  const task = `Project:\n${JSON.stringify({ title: idea.title, summary: idea.summary, steps: idea.steps })}\n\nParts to use (name | value | package | quantity | role):\n${parts}\n\nMake the guide for its electronics on one ${label}. If the project has several boards, make the main one and say so in the first step.${note}`;
   let prompt = task;
   let problems: string[] = [];
   for (let i = 0; i < TRIES; i++) {

@@ -12,7 +12,9 @@ import { BOARDS, type BoardName, type GuideView } from '@/lib/guide';
 import { complain, JobStatus, type BrainstormJob } from './jobs';
 import type { Api } from './server';
 
-const boardOptions = (Object.keys(BOARDS) as BoardName[]).map((value) => ({ value, label: BOARDS[value].label }));
+const boardNames = Object.keys(BOARDS) as BoardName[];
+const typeOptions = [...new Set(boardNames.map((b) => BOARDS[b].type))].map((value) => ({ value, label: value }));
+const boardsOf = (type: string) => boardNames.filter((b) => BOARDS[b].type === type);
 
 type SectionProps = { api: Api; idea: SavedIdea; /** This idea's jobs of every kind. */ jobs: BrainstormJob[]; onChanged: () => void; onOpen: () => void };
 
@@ -40,7 +42,8 @@ export function GuideSection({ api, idea, jobs, onChanged, onOpen }: SectionProp
               ? 'Every step is drawn, with each part in its holes. Making another one replaces it.'
               : 'Claude lays the circuit out on a board and draws it step by step, with each part in its holes. It takes a minute or two.'}
           </ThemedText>
-          <Segmented label="Board" options={boardOptions} value={board} onChange={setBoard} />
+          <Segmented label="Board" options={typeOptions} value={BOARDS[board].type} onChange={(type) => type !== BOARDS[board].type && setBoard(boardsOf(type)[0])} />
+          <Segmented label="Size" options={boardsOf(BOARDS[board].type).map((value) => ({ value, label: BOARDS[value].size }))} value={board} onChange={setBoard} />
           <View style={styles.actions}>
             {idea.hasGuide && <Button title="Open build guide" onPress={onOpen} />}
             <Button
