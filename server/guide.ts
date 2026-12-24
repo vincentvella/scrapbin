@@ -1,10 +1,10 @@
-// Build guides: Claude lays the circuit out, sprue checks and draws it, macOS turns the drawing into a PNG
+// Build guides: Claude lays the circuit out, soldermate checks and draws it, macOS turns the drawing into a PNG
 // (the Mac app can't show SVG).
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, underside, type Guide } from 'sprue';
-import { stepSvg } from 'sprue/static';
+import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, underside, type Guide } from 'soldermate';
+import { stepSvg } from 'soldermate/static';
 
 import type { SavedIdea } from '../src/lib/db';
 import { BOARDS, type BoardName, type GuideView } from '../src/lib/guide';
