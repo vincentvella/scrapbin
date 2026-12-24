@@ -103,6 +103,15 @@ export function GuidePanel({ api, idea, photoUrl, onClose }: PanelProps) {
             <ThemedText type="smallBold">Step {index + 1} of {guide.steps.length}</ThemedText>
           </View>
           <ThemedText accessibilityLiveRegion="polite">{step.text}</ThemedText>
+          {step.joins.length > 0 && (
+            <View style={styles.gap}>
+              <ThemedText type="smallBold">Solder these, one at a time</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                The board is turned over like a page, so column 1 is on the right. Solder at every ringed hole and nowhere else. Bare wire must not touch a track with another number unless they meet at a ringed hole.
+              </ThemedText>
+              {step.joins.map((join, i) => <ThemedText key={i}>{i + 1}. {join[0]!.toUpperCase() + join.slice(1)}</ThemedText>)}
+            </View>
+          )}
           <Image
             key={index}
             accessibilityLabel={`Drawing of step ${index + 1}`}

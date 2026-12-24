@@ -28,5 +28,5 @@ export type GuideView = {
   title: string;
   board: string;
   needs: string[];
-  steps: { text: string; width: number; height: number }[];
+  steps: { text: string; /** What to solder beneath the board, numbered as in the drawing. */ joins: string[]; width: number; height: number }[];
 };

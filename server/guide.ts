@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, type Guide } from 'sprue';
+import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, underside, type Guide } from 'sprue';
 import { stepSvg } from 'sprue/static';
 
 import type { SavedIdea } from '../src/lib/db';
@@ -38,11 +38,12 @@ export function viewGuide(json: string): GuideView {
     board: board?.label ?? 'Board',
     needs: [
       ...partsList(guide).map(({ part, quantity }) => `${quantity}× ${describe(part)}`),
+      ...(guide.steps.some((s) => s.add?.some((p) => p.part.kind === 'trace')) ? ['Bare wire, or the legs you cut off'] : []),
       ...(guide.devices ?? []).map((d) => (d.kind === 'other' ? `1× ${d.name}` : `1× ${d.kind.replace(/-/g, ' ')} (“${d.id}”)`)),
     ],
     steps: guide.steps.map((step, i) => {
       const [, width, height] = stepSvg(guide, i).match(/width="([\d.]+)" height="([\d.]+)"/)!;
-      return { text: step.text, width: Number(width), height: Number(height) };
+      return { text: step.text, joins: underside(guide, i).map((j) => j.text), width: Number(width), height: Number(height) };
     }),
   };
 }
