@@ -38,7 +38,7 @@ export function viewGuide(json: string): GuideView {
     board: board?.label ?? 'Board',
     needs: [
       ...partsList(guide).map(({ part, quantity }) => `${quantity}× ${describe(part)}`),
-      ...(guide.steps.some((s) => s.add?.some((p) => p.part.kind === 'trace')) ? ['Bare wire, or the legs you cut off'] : []),
+      ...(guide.steps.some((s) => s.add?.some((p) => p.part.kind === 'trace')) ? ['Bare wire: legs cut off resistors, or stripped wire'] : []),
       ...(guide.devices ?? []).map((d) => (d.kind === 'other' ? `1× ${d.name}` : `1× ${d.kind.replace(/-/g, ' ')} (“${d.id}”)`)),
     ],
     steps: guide.steps.map((step, i) => {

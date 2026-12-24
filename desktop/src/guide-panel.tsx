@@ -109,6 +109,9 @@ export function GuidePanel({ api, idea, photoUrl, onClose }: PanelProps) {
               <ThemedText type="small" themeColor="textSecondary">
                 The board is turned over like a page, so column 1 is on the right. Solder at every ringed hole and nowhere else. Bare wire must not touch a track with another number unless they meet at a ringed hole.
               </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Bare wire is metal wire with no plastic on it, like the legs you cut off resistors. No bare wire? Use insulated wire, or a jumper with its ends cut off: strip both ends of each piece and solder one piece from each ringed hole to the next. Jumpers are thin, so use them for signals and small currents, not for motors, LED strips or their supply.
+              </ThemedText>
               {step.joins.map((join, i) => <ThemedText key={i}>{i + 1}. {join[0]!.toUpperCase() + join.slice(1)}</ThemedText>)}
             </View>
           )}
