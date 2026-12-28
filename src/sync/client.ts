@@ -1,8 +1,9 @@
 // A device's side of live sync. It works on its own database first and talks to the cloud when it can.
 import { asc, inArray } from 'drizzle-orm';
 
-import { applyTo, CLOSED, fromCloud, partIdOf, PROTOCOL, PUSH_LIMIT, type Change, type FromCloud, type FromDevice, type SyncedPart } from './protocol';
+import { applyTo, CLOSED, fromCloud, partIdOf, PING, PONG, PROTOCOL, PUSH_LIMIT, type Change, type FromCloud, type FromDevice, type SyncedPart } from './protocol';
 import { cursor, parts, pending } from './schema';
+import { SignedOut } from './sign-in';
 import { store, type SyncDb } from './store';
 
 export type SyncStatus = 'offline' | 'connecting' | 'live' | 'outdated' | 'signed-out' | 'failed';
@@ -10,7 +11,7 @@ const GAVE_UP: Partial<Record<number, SyncStatus>> = { [CLOSED.outdated]: 'outda
 
 type Options = {
   db: SyncDb;
-  /** Opens a connection that says who this is. Throws when it can't, e.g. offline. */
+  /** Opens a connection that says who this is. Throws SignedOut when that's over, anything else when offline. */
   open: () => Promise<WebSocket>;
   onUpdate?: () => void;
   /** Before the first new try, then twice as long each time up to 30 s. */
@@ -22,7 +23,9 @@ export function syncClient({ db, open, onUpdate = () => {}, retryMs = 1000 }: Op
   let socket: WebSocket | null = null;
   let running = false;
   let failures = 0;
+  let connecting = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let beat: ReturnType<typeof setInterval> | undefined;
 
   const set = (next: SyncStatus) => {
     status = next;
@@ -60,18 +63,30 @@ export function syncClient({ db, open, onUpdate = () => {}, retryMs = 1000 }: Op
 
   async function connect() {
     if (!running) return;
-    set('connecting');
+    connecting = true;
+    if (!failures) set('connecting'); // later tries stay "offline", so the screen doesn't flicker
     let ws: WebSocket;
     try {
       ws = await open();
-    } catch {
-      return retry();
+    } catch (e) {
+      connecting = false;
+      return e instanceof SignedOut ? end('signed-out') : retry();
     }
+    connecting = false;
     if (!running) return ws.close();
     socket = ws;
     const hello = () => send({ type: 'hello', protocol: PROTOCOL, since: since() });
+    let heard = true;
+    clearInterval(beat);
+    beat = setInterval(() => {
+      if (!heard) return reconnect();
+      heard = false;
+      if (ws.readyState === 1) ws.send(PING);
+    }, 20_000);
     ws.onmessage = ({ data }) => {
       if (socket !== ws) return;
+      heard = true;
+      if (data === PONG) return;
       try {
         receive(fromCloud.parse(JSON.parse(String(data))));
       } catch (e) {
@@ -91,18 +106,31 @@ export function syncClient({ db, open, onUpdate = () => {}, retryMs = 1000 }: Op
     else ws.onopen = hello;
   }
 
+  function drop() {
+    clearTimeout(timer);
+    clearInterval(beat);
+    const ws = socket;
+    socket = null;
+    ws?.close();
+  }
+
+  /** Try again now: the connection looks dead, or the device just woke up. */
+  function reconnect() {
+    if (!running || connecting) return; // already asking for one
+    drop();
+    void connect();
+  }
+
   function retry() {
     if (!running) return;
+    clearInterval(beat);
     set('offline');
     timer = setTimeout(connect, Math.min(30_000, retryMs * 2 ** failures++));
   }
 
   function end(as: SyncStatus) {
     running = false;
-    clearTimeout(timer);
-    const ws = socket;
-    socket = null;
-    ws?.close();
+    drop();
     set(as);
   }
 
@@ -132,6 +160,7 @@ export function syncClient({ db, open, onUpdate = () => {}, retryMs = 1000 }: Op
       failures = 0;
       void connect();
     },
+    reconnect,
     stop: () => end('offline'),
   };
 }

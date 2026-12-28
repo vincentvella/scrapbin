@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, Chip, Field } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { getApiKey, getModel, MODELS, setApiKey, setModel } from '@/lib/settings';
+import { syncConfig } from '@/sync/config';
 
 export default function SettingsScreen() {
   const [saved, setSaved] = useState<string | null>(null);
@@ -86,6 +87,7 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
+          {syncConfig && <Button title="Live sync" kind="secondary" onPress={() => router.push('/sync')} />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

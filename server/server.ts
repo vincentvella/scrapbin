@@ -9,10 +9,12 @@ import * as db from '../src/lib/db';
 import { BOARDS, type BoardName } from '../src/lib/guide';
 import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
+import { actionSchema } from '../src/sync/account';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
 import { partPng, type Scheme } from './drawing';
 import { stepPng, viewGuide, writeGuide } from './guide';
 import { openDb } from './sqlite';
+import { openSync } from './sync';
 
 const TOKEN = process.env.SCRAPBIN_TOKEN;
 if (!TOKEN) {
@@ -26,6 +28,7 @@ const MODEL = 'claude-code';
 mkdirSync(join(DATA, 'scans'), { recursive: true });
 const sql = openDb(join(DATA, 'scrapbin.db'));
 await db.migrate(sql);
+const sync = await openSync({ data: DATA });
 
 const abs = (rel: string) => join(DATA, rel);
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -202,6 +205,15 @@ const server = Bun.serve({
       switch (route) {
         case 'GET /ping':
           return json({ ok: true });
+        case 'GET /sync': // ?seen=<version> waits for something newer; null when sync isn't set up
+          return json(sync && (url.searchParams.has('seen') ? await sync.next(Number(url.searchParams.get('seen'))) : sync.view()));
+        case 'POST /sync': {
+          if (!sync) return fail('Sync is not set up.', 404);
+          const action = actionSchema.safeParse(await req.json());
+          if (!action.success) return fail('Give the part a name and a whole number.');
+          await sync.act(action.data);
+          return json(sync.view());
+        }
         case 'GET /parts':
           return json(await db.listParts(sql, url.searchParams.get('search') ?? ''));
         case 'GET /parts/:id':

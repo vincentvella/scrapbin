@@ -8,10 +8,10 @@ import type { SavedIdea } from '@/lib/db';
 import { DIFFICULTY_LABEL } from './ideas-panel';
 import type { Selection } from './inventory-drawer';
 
-type Props = { ideas: SavedIdea[]; running: number; newIds: Set<number>; selection: Selection; onSelect: (s: Selection) => void };
+type Props = { ideas: SavedIdea[]; running: number; newIds: Set<number>; /** Sync is set up. */ sync: boolean; selection: Selection; onSelect: (s: Selection) => void };
 
 /** The left side: where you are (overview, brainstorm) and the projects you've saved. */
-export function ProjectsSidebar({ ideas, running, newIds, selection, onSelect }: Props) {
+export function ProjectsSidebar({ ideas, running, newIds, sync, selection, onSelect }: Props) {
   const theme = useTheme();
   return (
     <View style={[styles.sidebar, { backgroundColor: theme.backgroundElement, borderColor: theme.backgroundSelected }]}>
@@ -27,6 +27,7 @@ export function ProjectsSidebar({ ideas, running, newIds, selection, onSelect }:
           selected={selection?.kind === 'brainstorm'}
           onPress={() => onSelect({ kind: 'brainstorm' })}
         />
+        {sync && <NavItem title="Live sync" selected={selection?.kind === 'sync'} onPress={() => onSelect({ kind: 'sync' })} />}
       </View>
       <View style={styles.heading}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.headingText}>

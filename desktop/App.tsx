@@ -13,6 +13,7 @@ import type { Category } from '@/lib/parts';
 import { BrainstormPanel, IdeaDetail } from './src/ideas-panel';
 import type { BrainstormJob } from './src/jobs';
 import { PartPanel } from './src/part-panel';
+import { SyncScreen, useSync } from './src/sync-view';
 import { ScanPanel } from './src/scan-panel';
 import { Overview } from './src/overview';
 import { useServer, type Api } from './src/server';
@@ -63,6 +64,7 @@ export default function App() {
 
 function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }) {
   const theme = useTheme();
+  const sync = useSync(api);
   const dialog = useDialog();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category | null>(null);
@@ -173,7 +175,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
         setDragging(false);
         addPhotos(files);
       }}>
-      <ProjectsSidebar ideas={savedIdeas} running={jobs.filter((j) => !j.error).length} newIds={newIds} selection={selection} onSelect={select} />
+      <ProjectsSidebar ideas={savedIdeas} running={jobs.filter((j) => !j.error).length} newIds={newIds} sync={!!sync} selection={selection} onSelect={select} />
 
       <View style={styles.content}>
         {!drawerOpen && (
@@ -181,7 +183,9 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             <Chip label="Show inventory" onPress={() => setDrawerOpen(true)} />
           </View>
         )}
-        {selection?.kind === 'brainstorm' ? (
+        {selection?.kind === 'sync' ? (
+          <SyncScreen api={api} view={sync} />
+        ) : selection?.kind === 'brainstorm' ? (
           <BrainstormPanel
             api={api}
             ideas={ideas}

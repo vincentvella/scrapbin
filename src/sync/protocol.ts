@@ -35,6 +35,10 @@ export const fromCloud = z.discriminatedUnion('type', [
 ]);
 export type FromCloud = z.infer<typeof fromCloud>;
 
+/** Sent now and then to notice a connection that died without closing. The cloud answers without waking the account's object. */
+export const PING = 'ping';
+export const PONG = 'pong';
+
 /** Why the cloud hung up for good. Any other close is worth another try. */
 export const CLOSED = { outdated: 4001, malformed: 4002, signedOut: 4003 } as const;
 

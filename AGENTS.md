@@ -49,3 +49,20 @@ Every picture of a part, board, device or build step is drawn by [`soldermate`](
 3. A few minutes later, run `bun add soldermate@latest` here.
 
 A scan chooses each part's drawing from soldermate's own catalogue (`choicePrompt`), and the choice is saved with the part, so a new kind in soldermate can be chosen as soon as it is updated here. `src/lib/drawing.ts` reads that choice, drops it when an edit contradicts it, and guesses from the wording for parts that have none (typed by hand, or scanned before this). Don't add wording rules there for new kinds.
+
+## Live sync (prototype)
+
+A separate test list that syncs live between the phone and the Mac. It never touches the real inventory, and stays hidden unless the three variables below are set.
+
+- `src/sync/` is shared by the phone, the Mac's server and the cloud: `protocol.ts` (every message, as Zod schemas), `schema.ts` (tables; run `bun run sync:schema` after a change), `client.ts` (a device's side), `sign-in.ts` (browser sign-in), `account.ts` (both together).
+- `cloud/` is the Cloudflare Worker, with one Durable Object per account. On the Mac, sync runs in `server/sync.ts`, not in the app.
+- Counts sync as amounts (`by: -2`), never totals, so offline edits on two devices both survive. Keep it that way.
+- After changing a message, consider devices still on the old build: keep the server reading it, or raise `PROTOCOL`.
+
+To run it all locally with made-up people, export these, then start `bun run sign-in:fake`, `bun run cloud`, and either app:
+
+```sh
+export EXPO_PUBLIC_SYNC_URL=ws://127.0.0.1:8790/sync EXPO_PUBLIC_SIGN_IN_URL=http://127.0.0.1:8791 EXPO_PUBLIC_SIGN_IN_CLIENT=test
+```
+
+To use Clerk instead, add an OAuth application there with **Public** and **Require PKCE** on, and the redirect addresses `scrapbin://signed-in` and `http://127.0.0.1/callback`. Set `EXPO_PUBLIC_SIGN_IN_URL` to its Frontend API address and `EXPO_PUBLIC_SIGN_IN_CLIENT` to its client ID. Neither is secret, and no secret key is needed.

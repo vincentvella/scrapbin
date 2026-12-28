@@ -6,16 +6,14 @@ import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { migrate } from 'drizzle-orm/durable-sqlite/migrator';
 
 import migrations from '../src/sync/migrations.gen';
-import { CLOSED, fromDevice, PROTOCOL, type Change, type FromCloud, type Logged } from '../src/sync/protocol';
+import { CLOSED, fromDevice, PING, PONG, PROTOCOL, type Change, type FromCloud, type Logged } from '../src/sync/protocol';
 import { log } from '../src/sync/schema';
 import { store } from '../src/sync/store';
 
 type Env = {
   INVENTORY: DurableObjectNamespace<Inventory>;
   /** The sign-in service, e.g. https://clerk.example.com. */
-  ISSUER?: string;
-  /** Set only by tests and local runs: takes "dev:<name>" as proof of being <name>. Never put it in wrangler.jsonc. */
-  DEV_AUTH?: string;
+  ISSUER: string;
 };
 
 const PAGE = 500;
@@ -25,6 +23,7 @@ export class Inventory extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     void ctx.blockConcurrencyWhile(() => migrate(this.db, migrations));
   }
 
@@ -98,13 +97,11 @@ export class Inventory extends DurableObject<Env> {
 
 /** Whose token this is, asked of the sign-in service; null when it isn't valid. */
 async function whoIs(token: string, env: Env): Promise<string | null> {
-  if (env.DEV_AUTH === '1' && token.startsWith('dev:')) return token;
-  if (!env.ISSUER) return null;
   const res = await fetch(`${env.ISSUER}/oauth/userinfo`, { headers: { authorization: `Bearer ${token}` } });
   if (res.status >= 500) throw new Error(`Sign-in service answered ${res.status}`);
   if (!res.ok) return null;
   const { sub } = await res.json<{ sub?: unknown }>();
-  return typeof sub === 'string' && sub ? `user:${sub}` : null;
+  return typeof sub === 'string' && sub ? sub : null;
 }
 
 export default {
