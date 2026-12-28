@@ -1,10 +1,11 @@
 // Which soldermate drawing shows an inventory part (pure). The drawings themselves live in soldermate, never here.
 // Types only: the Mac app has no soldermate of its own and gets its pictures from the server.
-import type { Board, DeviceKind, LedColor, ModuleName, PartData, WireColor } from 'soldermate';
+import type { Board, DeviceKind, ItemData, LedColor, ModuleName, PartData, WireColor } from 'soldermate';
 
 export type Drawing =
   | { part: PartData }
   | { device: DeviceKind }
+  | { item: ItemData }
   /** `size` is the drawing's, in mm: soldermate doesn't export it. */
   | { board: Board; size: [width: number, height: number] };
 export type PartLike = { category: string; name: string; value?: string | null; package?: string | null };
@@ -55,6 +56,8 @@ const BOARDS: [RegExp, Board, [number, number]][] = [
   [/perfboard.*\b3×7/i, { kind: 'perfboard', columns: 24, rows: 10 }, [63.9, 28.4]],
   [/perfboard.*\b9x9/i, { kind: 'perfboard', columns: 9, rows: 9 }, [25.8, 25.8]],
   [/breadboard-layout prototype/i, { kind: 'protoboard', name: 'solderable breadboard' }, [112.2, 41.1]],
+  [/protoboard.*2x5 strip/i, { kind: 'protoboard', name: '7x7 strips' }, [20.8, 20.8]],
+  [/perfboard.*brown/i, { kind: 'perfboard', columns: 56, rows: 24, brown: true }, [145.2, 63.9]],
   [/protoboard.*4x4 holes/i, { kind: 'protoboard', name: '4x4 strips' }, [13.1, 18.1]],
 ];
 
@@ -63,6 +66,8 @@ const SURFACE_MOUNT = /\bsm[dt]\b|\b(0201|0402|0603|0805|1206|1210|2010|2512)\b/
 /** What to draw for a part, or null when soldermate has nothing that looks like it: no picture beats a wrong one. */
 export function drawingOf({ category, name, value, package: pkg }: PartLike): Drawing | null {
   const text = [name, value, pkg].filter(Boolean).join(' ');
+  const item = itemFor(category, name, value ?? '', pkg ?? '');
+  if (item) return { item };
   if (SURFACE_MOUNT.test(text)) return null;
   // By name only: "Pro Micro footprint" is the package of other boards.
   const module = MODULES.find(([re]) => re.test(name));
@@ -74,6 +79,40 @@ export function drawingOf({ category, name, value, package: pkg }: PartLike): Dr
   if (/sot-?23.*adapter/i.test(name)) return { part: { kind: 'sot23-adapter', name: '' } };
   const part = loosePart(category, name, value?.trim() ?? '', pkg ?? '');
   return part && { part };
+}
+
+/** Things a build guide never places. */
+function itemFor(category: string, name: string, value: string, pkg: string): ItemData | null {
+  const text = `${name} ${value} ${pkg}`;
+  const millimetres = Number(value.match(/[\d.]+/)?.[0]);
+  const thread = value.match(/\bM([\d.]+)(?:\s*[×x]\s*([\d.]+))?/i);
+  const diameter = Number(thread?.[1]);
+  const length = Number(thread?.[2]);
+  const pins = Number(text.match(/(\d+)[ -]?pin\b/i)?.[1]);
+
+  if (/heat.?shrink/i.test(name)) return millimetres > 0 ? { kind: 'heat-shrink', diameter: millimetres } : null;
+  if (/cable tie|zip.?tie/i.test(name)) return { kind: 'cable-tie' };
+  if (/\bflux\b.*syringe/i.test(text)) return { kind: 'flux' };
+  if (/\bknob\b/i.test(name)) return { kind: 'knob' };
+  if (/power (adapter|supply).*wall/i.test(text)) return { kind: 'wall-adapter', label: value.match(/\d+\s?V/i)?.[0] ?? 'DC' };
+  if (/sot-?23/i.test(pkg) && category === 'transistor') return { kind: 'sot23', name: name.split(' ')[0]! };
+  if (/tactile.*12x12.*smd/i.test(text)) return { kind: 'smd-button' };
+  if (category === 'hardware' && diameter > 0) {
+    if (/washer/i.test(name)) return { kind: 'washer', diameter };
+    if (/\bnut\b/i.test(name)) return { kind: 'nut', diameter };
+    if (/socket.*screw/i.test(name) && length > 0) return { kind: 'screw', diameter, length };
+  }
+  if (category !== 'connector') return null;
+  if (/battery snap/i.test(name)) return { kind: 'battery-snap' };
+  if (/barrel plug cable/i.test(name)) return { kind: 'barrel-cable' };
+  if (/micro usb.*receptacle/i.test(name)) return { kind: 'micro-usb-socket' };
+  if (/crimp terminal/i.test(name)) return { kind: 'crimp-terminal' };
+  if (/jumper wire/i.test(name)) return { kind: 'jumper-wires', ends: /male-to-male/i.test(name) && !/female/i.test(text) ? 'male-male' : /female-female/i.test(text) ? 'female-female' : 'male-female' };
+  if (/\bxh\b.*housing/i.test(name) && pins >= 2) return { kind: 'jst-housing', pins };
+  if (/adapter cable.*red.*housing/i.test(name)) return { kind: 'plug-cable', pins: 3, ends: ['male', 'red-housing'] };
+  if (/pre-crimped cable/i.test(name)) return { kind: 'plug-cable', pins: 2, ends: ['jst', 'bare'] };
+  if (/\bjst\b.*cable.*both ends/i.test(name) && pins >= 2 && pins <= 8) return { kind: 'plug-cable', pins, ends: ['jst', 'jst'] };
+  return null;
 }
 
 function loosePart(category: string, name: string, value: string, pkg: string): PartData | null {

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe } from 'soldermate';
+import { describe, describeItem } from 'soldermate';
 
 import { Drawing } from '../components/drawing';
 import { drawingOf } from './drawing';
@@ -9,6 +9,7 @@ import { drawingOf } from './drawing';
 const of = (category: string, name: string, value: string | null = null, pkg: string | null = null) => drawingOf({ category, name, value, package: pkg });
 const words = (...args: Parameters<typeof of>) => {
   const d = of(...args);
+  if (d && 'item' in d) return describeItem(d.item);
   return d && 'part' in d ? describe(d.part) : d;
 };
 
@@ -29,11 +30,23 @@ test('similar names are told apart', () => {
   expect(words('resistor', 'Potentiometer', '10kΩ linear (B10K)')).toBe('RV09 potentiometer');
 });
 
+test('hardware, cables and supplies are drawn at their own size', () => {
+  expect(words('hardware', 'Socket cap screw', 'M2×8mm')).toBe('M2×8 screw');
+  expect(words('hardware', 'Hex nut', 'M2')).toBe('M2 nut');
+  expect(words('hardware', 'Heat shrink tubing', '2.5mm')).toBe('2.5mm heat shrink');
+  expect(words('connector', 'JST XH-style female housing, 2–3 pin', '2.54mm pitch')).toBe('3-pin JST XH housing');
+  expect(words('connector', 'Male-to-male jumper wire', '~20cm', 'Dupont 2.54mm')).toBe('male-to-male jumper wires');
+  expect(words('connector', 'Dupont jumper wire', '~20cm', '2.54mm Dupont, mostly female-female')).toBe('female-to-female jumper wires');
+  expect(words('connector', 'Dupont jumper wire, male-to-female', '~20cm')).toBe('male-to-female jumper wires');
+  expect(words('module', 'Switching power supply (wall adapter)', '12V 2.5A DC out, 100-240V AC in')).toBe('12V wall adapter');
+  expect(words('transistor', '2N7002 N-channel MOSFET', '60V 115mA', 'SOT-23')).toBe('2N7002 (SOT-23)');
+});
+
 test('nothing is drawn for what soldermate has no likeness of', () => {
   expect(of('resistor', 'Resistor', '10kΩ', '0805')).toBeNull();
-  expect(of('transistor', '2N7002 N-channel MOSFET', '60V 115mA', 'SOT-23')).toBeNull();
-  expect(of('connector', 'JST XH-style female housing, 2–3 pin')).toBeNull();
-  expect(of('hardware', 'Hex nut', 'M2')).toBeNull();
+  expect(of('hardware', 'Hex nut')).toBeNull();
+  expect(of('hardware', 'Wood screw', 'M4×20mm')).toBeNull();
+  expect(of('other', 'Solderable mini protoboard (large, two-column strips)')).toBeNull();
   expect(of('other', '')).toBeNull();
 });
 
@@ -43,6 +56,8 @@ test('every kind of drawing fills the box it is given and stays inside it', () =
     of('other', 'Solderless breadboard', '830 tie points'), of('other', 'Solderless breadboard (half-size)', '400 tie points'), of('other', 'Mini solderless breadboard'),
     ...['5×7cm', '4×6cm', '3×7cm', '9x9 holes'].map((size) => of('other', 'Prototype PCB (perfboard)', size)),
     of('other', 'Breadboard-layout prototype PCB'), of('other', 'Solderable mini protoboard (small, ~4x4 holes)'),
+    of('other', 'Solderable mini protoboard (medium, ~2x5 strip rows)'), of('other', 'Perfboard', null, 'brown phenolic'),
+    of('hardware', 'Socket cap screw', 'M2×30mm'), of('hardware', 'Washer', 'M2'),
   ];
   for (const drawing of all) {
     const [, w, h] = renderToStaticMarkup(createElement(Drawing, { drawing: drawing!, fit: [480, 320] })).match(/width="([\d.]+)" height="([\d.]+)"/)!.map(Number);
