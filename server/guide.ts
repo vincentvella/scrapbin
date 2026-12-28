@@ -1,14 +1,12 @@
 // Build guides: Claude lays the circuit out, soldermate checks and draws it, macOS turns the drawing into a PNG
 // (the Mac app can't show SVG).
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, underside, type Guide } from 'soldermate';
 import { stepSvg } from 'soldermate/static';
 
 import type { SavedIdea } from '../src/lib/db';
 import { BOARDS, type BoardName, type GuideView } from '../src/lib/guide';
 import { runClaude } from './claude';
+import { svgToPng, type Scheme } from './drawing';
 
 const TRIES = 4;
 
@@ -49,15 +47,4 @@ export function viewGuide(json: string): GuideView {
 }
 
 /** One step as a PNG. */
-export async function stepPng(json: string, step: number, scheme: 'light' | 'dark'): Promise<ArrayBuffer> {
-  const dir = mkdtempSync(join(tmpdir(), 'scrapbin-guide-'));
-  try {
-    const [svg, png] = [join(dir, 'step.svg'), join(dir, 'step.png')];
-    await Bun.write(svg, stepSvg(JSON.parse(json) as Guide, step, { theme: themes[scheme], scale: 20 }));
-    const { exitCode } = Bun.spawnSync(['sips', '-s', 'format', 'png', svg, '--out', png]);
-    if (exitCode !== 0) throw new Error('macOS could not draw this step.');
-    return await Bun.file(png).arrayBuffer();
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+export const stepPng = (json: string, step: number, scheme: Scheme) => svgToPng(stepSvg(JSON.parse(json) as Guide, step, { theme: themes[scheme], scale: 20 }));

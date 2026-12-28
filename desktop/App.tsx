@@ -238,6 +238,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
           category={category}
           onClearCategory={() => setCategory(null)}
           needed={needed}
+          photoUrl={photoUrl}
         />
       )}
       {dragging && <View pointerEvents="none" style={[styles.dropOverlay, { borderColor: theme.accent }]} />}

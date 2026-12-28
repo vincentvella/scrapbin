@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ResistorBands } from '@/components/resistor-bands';
+import { PartDrawing } from '@/components/part-drawing';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Field } from '@/components/ui';
@@ -77,7 +77,7 @@ function PartRow({ part }: { part: Part }) {
           {detail ? ` · ${detail}` : ''}
         </ThemedText>
       </View>
-      <ResistorBands part={part} />
+      <PartDrawing part={part} />
       <ThemedText style={styles.qty}>{formatCount(part.quantity)}</ThemedText>
     </Pressable>
   );

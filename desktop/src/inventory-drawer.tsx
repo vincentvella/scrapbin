@@ -1,12 +1,13 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, Scan } from '@/lib/db';
 import { CATEGORIES, CATEGORY_LABELS, formatCount, type Category } from '@/lib/parts';
+
+import { PartDrawing } from './part-drawing';
 
 export type QueuedScan = Scan & { analyzing?: boolean };
 export type Selection =
@@ -34,11 +35,12 @@ type Props = {
   onClearCategory: () => void;
   /** Parts the open idea uses, and how many it needs of each. */
   needed: Map<number, number> | null;
+  photoUrl: (rel: string) => string;
 };
 
 /** The right side: adding photos, unfinished scans, and every part, grouped by category. */
 export function InventoryDrawer(props: Props) {
-  const { parts, scans, search, onSearch, selection, onSelect, onAddPhotos, onHide, category, onClearCategory, needed } = props;
+  const { parts, scans, search, onSearch, selection, onSelect, onAddPhotos, onHide, category, onClearCategory, needed, photoUrl } = props;
   const theme = useTheme();
   const q = search.trim().toLowerCase();
   const shown = parts.filter((p) => matches(p, q));
@@ -79,7 +81,7 @@ export function InventoryDrawer(props: Props) {
               return (
                 <Row
                   key={`n${p.id}`}
-                  part={p}
+                  picture={<PartDrawing part={p} photoUrl={photoUrl} />}
                   title={p.name}
                   subtitle={`needs ${formatCount(need)}${[p.value, p.package].filter(Boolean).length ? ` · ${[p.value, p.package].filter(Boolean).join(' · ')}` : ''}`}
                   trailing={formatCount(p.quantity)}
@@ -112,7 +114,7 @@ export function InventoryDrawer(props: Props) {
             {g.parts.map((p) => (
               <Row
                 key={p.id}
-                part={p}
+                picture={<PartDrawing part={p} photoUrl={photoUrl} />}
                 title={p.name}
                 subtitle={[p.value, p.package].filter(Boolean).join(' · ') || undefined}
                 trailing={formatCount(p.quantity)}
@@ -147,8 +149,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
 }
 
 type RowProps = {
-  /** The part this row is for (scans have none). */
-  part?: Part;
+  picture?: React.ReactNode;
   title: string;
   subtitle?: string;
   trailing?: string;
@@ -160,7 +161,7 @@ type RowProps = {
   onPress: () => void;
 };
 
-function Row({ part, title, subtitle, trailing, selected, marked, warn, onPress }: RowProps) {
+function Row({ picture, title, subtitle, trailing, selected, marked, warn, onPress }: RowProps) {
   const theme = useTheme();
   return (
     <Pressable
@@ -180,7 +181,7 @@ function Row({ part, title, subtitle, trailing, selected, marked, warn, onPress 
           </ThemedText>
         )}
       </View>
-      {part && <ResistorBands part={part} />}
+      {picture}
       {!!trailing && (
         <ThemedText type="small" themeColor={warn ? 'danger' : 'text'} style={styles.qty}>
           {trailing}

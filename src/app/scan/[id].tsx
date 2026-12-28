@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MatchPicker } from '@/components/match-picker';
 import { useDefaultMatches } from '@/hooks/use-default-matches';
 import { PartFields } from '@/components/part-fields';
-import { ResistorBands } from '@/components/resistor-bands';
+import { PartDrawing } from '@/components/part-drawing';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Chip, Stepper } from '@/components/ui';
@@ -173,8 +173,8 @@ function ReviewRow({ row, inventory, onChange, onRemove }: RowProps) {
               {note}
             </ThemedText>
           )}
-          <ResistorBands part={row} />
         </Pressable>
+        <PartDrawing part={row} />
         <Stepper label={row.name} value={row.quantity} onChange={(quantity) => onChange({ quantity })} />
       </View>
       <MatchPicker item={row} inventory={inventory} onChange={(target) => onChange({ target })} />

@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { PartDrawing } from '@/components/part-drawing';
 import { PartFields } from '@/components/part-fields';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -64,6 +65,9 @@ export default function PartScreen() {
     <ThemedView style={styles.flex}>
       <Stack.Screen options={{ title: part.name || 'Part' }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+        <View style={styles.drawing}>
+          <PartDrawing part={part} width={240} height={140} />
+        </View>
         <PartFields part={part} onChange={(p) => setPart({ ...part, ...p })} />
         <View style={styles.qtyRow}>
           <ThemedText>Quantity</ThemedText>
@@ -106,6 +110,7 @@ export default function PartScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
+  drawing: { alignItems: 'center' },
   qtyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   notes: { minHeight: 80, textAlignVertical: 'top' },
   gap: { gap: Spacing.two },

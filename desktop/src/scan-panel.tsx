@@ -3,7 +3,6 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Vie
 
 import { MatchPicker } from '@/components/match-picker';
 import { PartFields } from '@/components/part-fields';
-import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Segmented, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -12,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Part, ReviewItem, Scan } from '@/lib/db';
 import { CONFIDENCE_NOTE, exactMatch, formatCount, parseDetectedParts, saveSummary, similarParts, type Confidence } from '@/lib/parts';
 
+import { PartDrawing } from './part-drawing';
 import type { Api } from './server';
 
 type Row = ReviewItem & { rowId: number; matchChecked?: boolean };
@@ -178,6 +178,7 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
               <ReviewRow
                 key={r.rowId}
                 row={r}
+                photoUrl={photoUrl}
                 where={dest[i].text}
                 open={open === r.rowId}
                 inventory={inv}
@@ -212,6 +213,7 @@ export function ScanPanel({ api, id, photoUrl, onChanged, onDone }: Props) {
 
 type RowProps = {
   row: Row;
+  photoUrl: (rel: string) => string;
   where: string;
   open: boolean;
   inventory: Part[];
@@ -220,7 +222,7 @@ type RowProps = {
   onRemove: () => void;
 };
 
-function ReviewRow({ row, where, open, inventory, onToggle, onChange, onRemove }: RowProps) {
+function ReviewRow({ row, photoUrl, where, open, inventory, onToggle, onChange, onRemove }: RowProps) {
   const theme = useTheme();
   const note = row.confidence && CONFIDENCE_NOTE[row.confidence];
   const detail = [row.value, row.package].filter(Boolean).join(' · ');
@@ -238,7 +240,7 @@ function ReviewRow({ row, where, open, inventory, onToggle, onChange, onRemove }
             {row.quantityIsEstimate ? ' · Count is an estimate' : ''}
           </ThemedText>
         </View>
-        <ResistorBands part={row} />
+        <PartDrawing part={row} photoUrl={photoUrl} />
         <Stepper label={row.name || 'new part'} value={row.quantity} onChange={(quantity) => onChange({ quantity })} />
         <Chip label={open ? 'Done' : 'Edit'} selected={open} accessibilityLabel={`${open ? 'Done editing' : 'Edit'} ${row.name}`} onPress={onToggle} />
       </View>

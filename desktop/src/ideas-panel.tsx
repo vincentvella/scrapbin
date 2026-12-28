@@ -10,6 +10,7 @@ import { BOARDS, type BoardName } from '@/lib/guide';
 
 import { GuidePanel, GuideSection } from './guide-panel';
 import { complain, JobStatus, since, type BrainstormJob } from './jobs';
+import { PartDrawing } from './part-drawing';
 import type { Api } from './server';
 
 export const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
@@ -361,6 +362,7 @@ export function IdeaDetail({ api, idea, jobs, inventory, photoUrl, onOpenPart, o
                 <ThemedText type="small" style={styles.qty}>
                   {u.quantity}×
                 </ThemedText>
+                <View style={styles.drawing}>{p && <PartDrawing part={p} photoUrl={photoUrl} />}</View>
                 <ThemedText type="small" themeColor={lack ? 'danger' : 'text'} style={styles.part}>
                   {p ? [p.name, p.value].filter(Boolean).join(' ') : `part #${u.partId}`}
                   {lack ? ` (${lack})` : ''}
@@ -435,8 +437,9 @@ const styles = StyleSheet.create({
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
   cardTitle: { fontSize: 17, lineHeight: 24 },
   table: { borderWidth: 1, borderRadius: 8 },
-  tr: { flexDirection: 'row', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: 8 },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: 8 },
   qty: { width: 36, fontVariant: ['tabular-nums'], fontWeight: 500 },
+  drawing: { width: 48 },
   part: { flex: 3 },
   role: { flex: 2 },
   step: { flexDirection: 'row', gap: Spacing.two },

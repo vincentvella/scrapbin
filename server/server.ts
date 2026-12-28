@@ -10,6 +10,7 @@ import { BOARDS, type BoardName } from '../src/lib/guide';
 import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
+import { partPng, type Scheme } from './drawing';
 import { stepPng, viewGuide, writeGuide } from './guide';
 import { openDb } from './sqlite';
 
@@ -293,7 +294,12 @@ const server = Bun.serve({
       if (req.method === 'GET' && picture) {
         const guide = await db.getGuide(sql, Number(picture[1]));
         if (!guide) return fail('not found', 404);
-        return new Response(await stepPng(guide, Number(picture[2]), picture[3] as 'light' | 'dark'), { headers: { 'content-type': 'image/png' } });
+        return new Response(await stepPng(guide, Number(picture[2]), picture[3] as Scheme), { headers: { 'content-type': 'image/png' } });
+      }
+      // /photos/drawings/<light|dark>.png?drawing=<a Drawing as JSON>
+      const scheme = url.pathname.match(/^\/photos\/drawings\/(light|dark)\.png$/)?.[1];
+      if (req.method === 'GET' && scheme) {
+        return new Response(await partPng(url.searchParams.get('drawing') ?? '', scheme as Scheme), { headers: { 'content-type': 'image/png' } });
       }
       if (req.method === 'GET' && parts[0] === 'photos') {
         const rel = normalize(parts.slice(1).join('/'));

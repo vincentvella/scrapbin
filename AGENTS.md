@@ -39,3 +39,13 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Drawings come from soldermate, which we own
+
+Every picture of a part, board, device or build step is drawn by [`soldermate`](https://github.com/vincentvella/soldermate), our own npm library (checked out at `~/Workspace/sprue`). To change how something looks, fix a drawing or add a missing part, **change soldermate, then update it here**. Never draw a part in this repo, patch `node_modules` or work around the library.
+
+1. Make the change in the soldermate repo; its README's "Add a component" says which file. Look at it in Storybook (`bun run dev`).
+2. Release it: bump `version` in its `package.json` and push to `main`. GitHub tests it and publishes to npm. A published version can't be replaced, so ask before releasing.
+3. A few minutes later, run `bun add soldermate@latest` here.
+
+Only the choice of drawing lives here: `src/lib/drawing.ts` maps an inventory entry to a soldermate part, device or board. A new kind in soldermate needs a line there to show up.

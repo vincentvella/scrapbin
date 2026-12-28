@@ -68,6 +68,15 @@ test('photo in, analyze, save, inventory out', async () => {
   expect(again.status).toBe(500); // a saved scan can't be re-analyzed (and so re-saved)
 });
 
+test('a part drawing is a PNG, and nonsense is refused', async () => {
+  const get = (drawing: string) => fetch(`${base}/photos/drawings/dark.png?token=${TOKEN}&drawing=${encodeURIComponent(drawing)}`);
+  const png = await get(JSON.stringify({ part: { kind: 'led', color: 'red' } }));
+  expect(png.headers.get('content-type')).toBe('image/png');
+  expect(new Uint8Array(await png.arrayBuffer()).slice(1, 4)).toEqual(new Uint8Array([80, 78, 71]));
+  expect((await get('{"part":{"kind":"nope"}}')).status).toBe(500);
+  expect((await get('')).status).toBe(500);
+});
+
 test('a bad path fails cleanly', async () => {
   const r = await call('/scans', { method: 'POST', body: JSON.stringify({ path: join(dir, 'missing.jpg') }) });
   expect(r.status).toBe(500);

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { PartFields } from '@/components/part-fields';
-import { ResistorBands } from '@/components/resistor-bands';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Field, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -10,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea } from '@/lib/db';
 import { CATEGORY_LABELS, formatCount } from '@/lib/parts';
 
+import { PartDrawing } from './part-drawing';
 import type { Api } from './server';
 
 type ScanRef = { scan_id: number; quantity: number; created_at: string; photo_path: string };
@@ -74,12 +74,12 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <View style={styles.header}>
+        <PartDrawing part={part} photoUrl={photoUrl} width={160} height={104} />
         <View style={[styles.flex, styles.heading]}>
           <ThemedText type="subtitle" numberOfLines={2}>
             {part.name || 'Untitled part'}
           </ThemedText>
           <ThemedText themeColor="textSecondary">{detail}</ThemedText>
-          <ResistorBands part={part} />
         </View>
         <View style={styles.qtyBox}>
           <ThemedText type="small" themeColor="textSecondary">
