@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SyncPanel } from '@/components/sync-panel';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import type { SyncView } from '@/sync/account';
+import type { SyncView } from '@/sync/actions';
 
 import type { Api } from './server';
 

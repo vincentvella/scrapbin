@@ -4,7 +4,7 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Field, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import type { Action, Snapshot } from '@/sync/account';
+import type { Action, Snapshot } from '@/sync/actions';
 
 const STATUS: Record<Snapshot['status'], string> = {
   live: 'Live',

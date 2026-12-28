@@ -1,3 +1,3 @@
 import { defineConfig } from 'drizzle-kit';
 
-export default defineConfig({ dialect: 'sqlite', schema: './src/sync/schema.ts', out: './src/sync/migrations' });
+export default defineConfig({ dialect: 'sqlite', schema: './src/sync/definition.ts', out: './src/sync/migrations' });

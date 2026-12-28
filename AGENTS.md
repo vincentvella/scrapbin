@@ -54,10 +54,10 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 A separate test list that syncs live between the phone and the Mac. It never touches the real inventory, and stays hidden unless the three variables below are set.
 
-- `src/sync/` is shared by the phone, the Mac's server and the cloud: `protocol.ts` (every message, as Zod schemas), `schema.ts` (tables; run `bun run sync:schema` after a change), `client.ts` (a device's side), `sign-in.ts` (browser sign-in), `account.ts` (both together).
-- `cloud/` is the Cloudflare Worker, with one Durable Object per account. On the Mac, sync runs in `server/sync.ts`, not in the app.
-- Counts sync as amounts (`by: -2`), never totals, so offline edits on two devices both survive. Keep it that way.
-- After changing a message, consider devices still on the old build: keep the server reading it, or raise `PROTOCOL`.
+The syncing and browser sign-in come from [`tidesync`](https://github.com/vincentvella/tidesync), our own npm library (checked out at `~/Workspace/tidesync`). Fix or extend them there, not here. Its README explains the rules, such as sending amounts (`by: -2`) and never totals.
+
+- `src/sync/definition.ts` says what syncs: the table, every kind of change, and what each one does. Run `bun run sync:schema` after changing the table.
+- `src/sync/actions.ts` is what a person can do on the page, `src/sync/phone.ts` and `server/sync.ts` open it on each device, and `cloud/` is the Cloudflare Worker. On the Mac, sync runs in the server, not in the app.
 
 To run it all locally with made-up people, export these, then start `bun run sign-in:fake`, `bun run cloud`, and either app:
 

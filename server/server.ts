@@ -9,12 +9,12 @@ import * as db from '../src/lib/db';
 import { BOARDS, type BoardName } from '../src/lib/guide';
 import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
-import { actionSchema } from '../src/sync/account';
+import { actionSchema } from '../src/sync/actions';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
 import { partPng, type Scheme } from './drawing';
 import { stepPng, viewGuide, writeGuide } from './guide';
 import { openDb } from './sqlite';
-import { openSync } from './sync';
+import { macSync } from './sync';
 
 const TOKEN = process.env.SCRAPBIN_TOKEN;
 if (!TOKEN) {
@@ -28,7 +28,7 @@ const MODEL = 'claude-code';
 mkdirSync(join(DATA, 'scans'), { recursive: true });
 const sql = openDb(join(DATA, 'scrapbin.db'));
 await db.migrate(sql);
-const sync = await openSync({ data: DATA });
+const sync = await macSync(DATA);
 
 const abs = (rel: string) => join(DATA, rel);
 const json = (data: unknown, status = 200) => Response.json(data, { status });
