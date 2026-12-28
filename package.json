@@ -5,6 +5,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@expo/ui": "~58.0.29",
+    "drizzle-orm": "^0.45.4",
     "expo": "~58.0.26",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
@@ -33,23 +34,29 @@
     "react-native-svg": "15.16.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
-    "soldermate": "^0.9.0"
+    "soldermate": "^0.9.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/bun": "^1.4.5",
     "@types/react": "~19.3.0",
     "@types/react-dom": "~19.3.0",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.177.0"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "lint": "eslint src desktop/App.tsx desktop/src",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p desktop",
-    "test": "bun test"
+    "lint": "eslint src cloud desktop/App.tsx desktop/src",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p desktop && tsc -p cloud",
+    "test": "bun test",
+    "sync:schema": "drizzle-kit generate && bun scripts/sync-schema.ts",
+    "cloud": "wrangler dev -c cloud/wrangler.jsonc --port 8790 --var DEV_AUTH:1"
   },
   "private": true
 }

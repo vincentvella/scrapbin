@@ -1,0 +1,8 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "scrapbin-cloud",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "INVENTORY", "class_name": "Inventory" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Inventory"] }]
+}

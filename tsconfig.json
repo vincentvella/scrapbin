@@ -21,6 +21,8 @@
     "**/*.test.ts",
     "scripts",
     "server",
-    "desktop"
+    "desktop",
+    "cloud",
+    "drizzle.config.ts"
   ]
 }
