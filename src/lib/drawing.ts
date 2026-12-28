@@ -1,14 +1,12 @@
 // Which soldermate drawing shows an inventory part (pure). The drawings themselves live in soldermate, never here.
 // Types only: the Mac app has no soldermate of its own and gets its pictures from the server.
-import type { Board, DeviceKind, ItemData, LedColor, ModuleName, PartData, WireColor } from 'soldermate';
+import type { Board, DeviceKind, ItemData, LedColor, ModuleName, PartData, Picture, WireColor } from 'soldermate';
 
-export type Drawing =
-  | { part: PartData }
-  | { device: DeviceKind }
-  | { item: ItemData }
-  /** `size` is the drawing's, in mm: soldermate doesn't export it. */
-  | { board: Board; size: [width: number, height: number] };
-export type PartLike = { category: string; name: string; value?: string | null; package?: string | null };
+import { sameValue } from './parts';
+
+export type Drawing = Picture;
+/** `drawing` is the one chosen when the part was scanned, as JSON: "null" when nothing fits, null when nobody chose. */
+export type PartLike = { category: string; name: string; value?: string | null; package?: string | null; drawing?: string | null };
 
 const MODULES: [RegExp, ModuleName][] = [
   [/elite-?c\b/i, 'Elite-C'],
@@ -47,24 +45,26 @@ const DEVICES: [RegExp, DeviceKind][] = [
   [/push button.*panel mount/i, 'panel-button'],
 ];
 
-const BOARDS: [RegExp, Board, [number, number]][] = [
-  [/solderless breadboard.*\b830\b/i, { kind: 'breadboard', size: 'full' }, [163, 48.7]],
-  [/solderless breadboard.*\b400\b/i, { kind: 'breadboard' }, [79.2, 48.7]],
-  [/mini solderless breadboard/i, { kind: 'breadboard', size: 'mini' }, [46.2, 36]],
-  [/perfboard.*\b5×7/i, { kind: 'perfboard', columns: 24, rows: 18 }, [63.9, 48.7]],
-  [/perfboard.*\b4×6/i, { kind: 'perfboard', columns: 20, rows: 14 }, [53.8, 38.5]],
-  [/perfboard.*\b3×7/i, { kind: 'perfboard', columns: 24, rows: 10 }, [63.9, 28.4]],
-  [/perfboard.*\b9x9/i, { kind: 'perfboard', columns: 9, rows: 9 }, [25.8, 25.8]],
-  [/breadboard-layout prototype/i, { kind: 'protoboard', name: 'solderable breadboard' }, [112.2, 41.1]],
-  [/protoboard.*2x5 strip/i, { kind: 'protoboard', name: '7x7 strips' }, [20.8, 20.8]],
-  [/perfboard.*brown/i, { kind: 'perfboard', columns: 56, rows: 24, brown: true }, [145.2, 63.9]],
-  [/protoboard.*4x4 holes/i, { kind: 'protoboard', name: '4x4 strips' }, [13.1, 18.1]],
+const BOARDS: [RegExp, Board][] = [
+  [/solderless breadboard.*\b830\b/i, { kind: 'breadboard', size: 'full' }],
+  [/solderless breadboard.*\b400\b/i, { kind: 'breadboard' }],
+  [/mini solderless breadboard/i, { kind: 'breadboard', size: 'mini' }],
+  [/perfboard.*\b5×7/i, { kind: 'perfboard', columns: 24, rows: 18 }],
+  [/perfboard.*\b4×6/i, { kind: 'perfboard', columns: 20, rows: 14 }],
+  [/perfboard.*\b3×7/i, { kind: 'perfboard', columns: 24, rows: 10 }],
+  [/perfboard.*\b9x9/i, { kind: 'perfboard', columns: 9, rows: 9 }],
+  [/breadboard-layout prototype/i, { kind: 'protoboard', name: 'solderable breadboard' }],
+  [/protoboard.*2x5 strip/i, { kind: 'protoboard', name: '7x7 strips' }],
+  [/perfboard.*brown/i, { kind: 'perfboard', columns: 56, rows: 24, brown: true }],
+  [/protoboard.*4x4 holes/i, { kind: 'protoboard', name: '4x4 strips' }],
 ];
 
 const SURFACE_MOUNT = /\bsm[dt]\b|\b(0201|0402|0603|0805|1206|1210|2010|2512)\b/i;
 
 /** What to draw for a part, or null when soldermate has nothing that looks like it: no picture beats a wrong one. */
-export function drawingOf({ category, name, value, package: pkg }: PartLike): Drawing | null {
+export function drawingOf({ category, name, value, package: pkg, drawing }: PartLike): Drawing | null {
+  if (drawing) return JSON.parse(drawing) as Drawing | null;
+  // Typed in by hand, or scanned before scans chose a drawing: go by the wording.
   const text = [name, value, pkg].filter(Boolean).join(' ');
   const item = itemFor(category, name, value ?? '', pkg ?? '');
   if (item) return { item };
@@ -75,16 +75,27 @@ export function drawingOf({ category, name, value, package: pkg }: PartLike): Dr
   const device = DEVICES.find(([re]) => re.test(text));
   if (device) return { device: device[1] };
   const board = BOARDS.find(([re]) => re.test(text));
-  if (board) return { board: board[1], size: board[2] };
+  if (board) return { board: board[1] };
   if (/sot-?23.*adapter/i.test(name)) return { part: { kind: 'sot23-adapter', name: '' } };
   const part = loosePart(category, name, value?.trim() ?? '', pkg ?? '');
   return part && { part };
 }
 
+const tokens = (...text: (string | null | undefined)[]) => new Set(text.join(' ').toLowerCase().match(/\d+(\.\d+)?|[a-zµω]+/g));
+
+/** The chosen drawing after an edit: kept through a rewording, dropped once something it shows (a value, size, color or part number) has changed. */
+export function drawingAfterEdit(before: PartLike, after: PartLike): string | null {
+  if (!before.drawing) return null;
+  if (before.category !== after.category || !sameValue(before.value, after.value)) return null;
+  const [had, has] = [before, after].map((p) => tokens(p.name, p.package)) as [Set<string>, Set<string>];
+  const shown = before.drawing.replace(/"(kind|device|digits)":("[^"]*"|\d+)/g, '').replace(/"\w+":/g, '');
+  return [...tokens(shown)].some((t) => had.has(t) && !has.has(t)) ? null : before.drawing;
+}
+
 /** Things a build guide never places. */
 function itemFor(category: string, name: string, value: string, pkg: string): ItemData | null {
   const text = `${name} ${value} ${pkg}`;
-  const millimetres = Number(value.match(/[\d.]+/)?.[0]);
+  const millimetres = Number(value.match(/([\d.]+)\s*mm/i)?.[1]);
   const thread = value.match(/\bM([\d.]+)(?:\s*[×x]\s*([\d.]+))?/i);
   const diameter = Number(thread?.[1]);
   const length = Number(thread?.[2]);

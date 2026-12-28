@@ -1,10 +1,10 @@
-import { Device, DEVICES, GuideStep, Item, ITEMS, type ItemData, Part, PARTS, type PartData, type Theme } from 'soldermate';
+import { boardSize, Device, DEVICES, GuideStep, Item, ITEMS, type ItemData, Part, PARTS, type PartData, type Theme } from 'soldermate';
 
 import type { Drawing as DrawingData } from '@/lib/drawing';
 
 /** A drawing's own size in mm. */
 function sizeOf(drawing: DrawingData): [number, number] {
-  if ('board' in drawing) return drawing.size;
+  if ('board' in drawing) return boardSize(drawing.board);
   if ('device' in drawing) {
     const [w, h] = DEVICES[drawing.device].size;
     return [w + 14, h + 5]; // the margin <Device> leaves for its labels

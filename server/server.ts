@@ -56,6 +56,7 @@ function reviewItems(body: unknown): db.ReviewItem[] {
     confidence: ['high', 'medium', 'low'].includes(it?.confidence) ? it.confidence : undefined,
     quantityIsEstimate: it?.quantityIsEstimate === true,
     notes: str(it?.notes),
+    drawing: str(it?.drawing),
     target:
       Number.isInteger(it?.target?.partId) && ['add', 'set'].includes(it?.target?.mode)
         ? { partId: it.target.partId, mode: it.target.mode }
@@ -212,7 +213,7 @@ const server = Bun.serve({
           const name = str(b.name);
           if (!name) return fail('A part needs a name.');
           try {
-            await db.updatePart(sql, { id, name, category: category(b.category), value: str(b.value), package: str(b.package), quantity: qty(b.quantity), notes: str(b.notes) });
+            await db.updatePart(sql, { id, name, category: category(b.category), value: str(b.value), package: str(b.package), quantity: qty(b.quantity), notes: str(b.notes), drawing: str(b.drawing) });
           } catch (e) {
             return fail(e instanceof Error ? e.message : String(e), 409);
           }

@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, describeItem } from 'soldermate';
 
 import { Drawing } from '../components/drawing';
-import { drawingOf } from './drawing';
+import { drawingAfterEdit, drawingOf } from './drawing';
+import { parseDetectedParts } from './parts';
+import { settleDrawings } from './vision';
 
 const of = (category: string, name: string, value: string | null = null, pkg: string | null = null) => drawingOf({ category, name, value, package: pkg });
 const words = (...args: Parameters<typeof of>) => {
@@ -63,4 +65,28 @@ test('every kind of drawing fills the box it is given and stays inside it', () =
     const [, w, h] = renderToStaticMarkup(createElement(Drawing, { drawing: drawing!, fit: [480, 320] })).match(/width="([\d.]+)" height="([\d.]+)"/)!.map(Number);
     expect(Math.max(w! / 480, h! / 320)).toBeWithin(0.98, 1.001);
   }
+});
+
+test('the drawing a scan chose wins over the wording, unless it is not in the catalogue', () => {
+  const none = { value: null, size: null, color: null, pins: null };
+  const reply = (drawing: unknown) => parseDetectedParts(settleDrawings(JSON.stringify({ parts: [{ name: 'Resistor', category: 'resistor', value: '10kΩ', quantity: 1, drawing }] })))[0]!;
+  expect(drawingOf(reply({ ...none, kind: 'knob' }))).toEqual({ item: { kind: 'knob' } });
+  expect(drawingOf(reply({ ...none, kind: 'none' }))).toBeNull(); // a surface-mount one, say
+  for (const bad of [{ ...none, kind: 'chip', pins: 7 }, { kind: 'nonsense' }, undefined]) expect(drawingOf(reply(bad))).toEqual({ part: { kind: 'resistor', value: '10kΩ' } });
+});
+
+test('a chosen drawing survives rewording but not a change to what it shows', () => {
+  const chip = { category: 'IC', name: 'NE555 timer', value: null, package: 'DIP-8', drawing: '{"part":{"kind":"chip","name":"NE555","pins":8}}' };
+  const after = (change: object, part: Parameters<typeof drawingAfterEdit>[0] = chip) => drawingAfterEdit(part, { ...part, ...change }) !== null;
+  expect(after({ name: 'NE555 precision timer' })).toBe(true);
+  expect(after({ name: 'LM358 op-amp' })).toBe(false);
+  expect(after({ package: 'DIP-14' })).toBe(false);
+  expect(after({ category: 'module' })).toBe(false);
+  const resistor = { category: 'resistor', name: 'Resistor', value: '10kΩ', drawing: '{"part":{"kind":"resistor","value":"10kΩ"}}' };
+  expect(after({ value: '10K ohm' }, resistor)).toBe(true);
+  expect(after({ value: '1kΩ' }, resistor)).toBe(false);
+  const led = { category: 'LED', name: 'Red LED', drawing: '{"part":{"kind":"led","color":"red"}}' };
+  expect(after({ name: 'Red LED, diffused' }, led)).toBe(true);
+  expect(after({ name: 'Blue LED' }, led)).toBe(false);
+  expect(after({ name: 'Micro servo' }, { category: 'module', name: 'Servo', drawing: '{"device":"servo"}' })).toBe(true);
 });

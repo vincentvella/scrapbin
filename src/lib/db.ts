@@ -12,6 +12,8 @@ export type Part = {
   package: string | null;
   quantity: number;
   notes: string | null;
+  /** What soldermate draws for it, as JSON; see `PartLike` in drawing.ts. */
+  drawing: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -28,7 +30,7 @@ export type Scan = {
 };
 
 export type ReviewItem = Pick<DetectedPart, 'name' | 'category' | 'value' | 'package' | 'quantity'> &
-  Partial<Pick<DetectedPart, 'confidence' | 'quantityIsEstimate' | 'notes'>> & {
+  Partial<Pick<DetectedPart, 'confidence' | 'quantityIsEstimate' | 'notes' | 'drawing'>> & {
     /** Save into this existing part instead of matching by key: add to its count, or replace it (a recount). */
     target?: { partId: number; mode: 'add' | 'set' };
   };
@@ -106,6 +108,11 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
     const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(ideas)`);
     if (!cols.some((c) => c.name === 'guide_json')) await db.execAsync(`ALTER TABLE ideas ADD COLUMN guide_json TEXT`);
   },
+  // 7: the drawing a scan chose for each part
+  async (db) => {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(parts)`);
+    if (!cols.some((c) => c.name === 'drawing')) await db.execAsync(`ALTER TABLE parts ADD COLUMN drawing TEXT`);
+  },
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -160,8 +167,8 @@ export const getPart = (db: SQLiteDatabase, id: number) =>
 export async function updatePart(db: SQLiteDatabase, p: Omit<Part, 'created_at' | 'updated_at'>) {
   try {
     await db.runAsync(
-      `UPDATE parts SET key=?, name=?, category=?, value=?, package=?, quantity=?, notes=?, updated_at=? WHERE id=?`,
-      partKey(p), p.name, p.category, p.value, p.package, p.quantity, p.notes, now(), p.id,
+      `UPDATE parts SET key=?, name=?, category=?, value=?, package=?, quantity=?, notes=?, drawing=?, updated_at=? WHERE id=?`,
+      partKey(p), p.name, p.category, p.value, p.package, p.quantity, p.notes, p.drawing, now(), p.id,
     );
   } catch (e) {
     if (String(e).includes('UNIQUE')) throw new Error('Another part already has this name, value and package.');
@@ -223,12 +230,13 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
         continue;
       }
       const row = await db.getFirstAsync<{ id: number }>(
-        `INSERT INTO parts (key, name, category, value, package, quantity, notes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO parts (key, name, category, value, package, quantity, notes, drawing, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET quantity = quantity + excluded.quantity, notes = IFNULL(parts.notes, excluded.notes),
+           drawing = IFNULL(parts.drawing, NULLIF(excluded.drawing, 'null')),
            updated_at = excluded.updated_at
          RETURNING id`,
-        partKey(it), it.name.trim(), it.category, it.value, it.package, it.quantity, it.notes?.trim() || null, ts, ts,
+        partKey(it), it.name.trim(), it.category, it.value, it.package, it.quantity, it.notes?.trim() || null, it.drawing ?? null, ts, ts,
       );
       await db.runAsync(
         `INSERT INTO scan_items (scan_id, part_id, quantity, confidence, quantity_is_estimate) VALUES (?, ?, ?, ?, ?)`,

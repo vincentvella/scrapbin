@@ -48,4 +48,4 @@ Every picture of a part, board, device or build step is drawn by [`soldermate`](
 2. Release it: bump `version` in its `package.json` and push to `main`. GitHub tests it and publishes to npm. A published version can't be replaced, so ask before releasing.
 3. A few minutes later, run `bun add soldermate@latest` here.
 
-Only the choice of drawing lives here: `src/lib/drawing.ts` maps an inventory entry to a soldermate part, device or board. A new kind in soldermate needs a line there to show up.
+A scan chooses each part's drawing from soldermate's own catalogue (`choicePrompt`), and the choice is saved with the part, so a new kind in soldermate can be chosen as soon as it is updated here. `src/lib/drawing.ts` reads that choice, drops it when an edit contradicts it, and guesses from the wording for parts that have none (typed by hand, or scanned before this). Don't add wording rules there for new kinds.

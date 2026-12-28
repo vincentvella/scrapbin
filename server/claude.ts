@@ -2,7 +2,7 @@
 import { dirname } from 'node:path';
 
 import { IDEAS_SCHEMA, IDEAS_SYSTEM } from '../src/lib/ideas';
-import { SCHEMA, SYSTEM } from '../src/lib/vision';
+import { SCHEMA, SYSTEM, settleDrawings } from '../src/lib/vision';
 
 const CLAUDE = process.env.SCRAPBIN_CLAUDE ?? 'claude'; // overridable so tests can use a fake
 const TIMEOUT_MS = 300_000;
@@ -44,13 +44,13 @@ export async function runClaude({ prompt, system, schema, readDir }: Run): Promi
 }
 
 /** The JSON text of `{parts: [...]}` for a photo. */
-export const identifyParts = (photoPath: string) =>
-  runClaude({
+export const identifyParts = async (photoPath: string) =>
+  settleDrawings(await runClaude({
     prompt: `Read the image at ${photoPath}, then list the electronic parts in it.`,
     system: SYSTEM,
     schema: SCHEMA,
     readDir: dirname(photoPath),
-  });
+  }));
 
 /** The JSON text of `{ideas: [...]}` for an inventory listing and an optional request. */
 const tastePart = (taste: string) =>

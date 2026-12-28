@@ -31,6 +31,8 @@ export type DetectedPart = {
   quantityIsEstimate: boolean;
   confidence: Confidence;
   notes: string | null;
+  /** What soldermate draws for it, as JSON; see `PartLike` in drawing.ts. */
+  drawing: string | null;
 };
 
 const norm = (s: string | null | undefined) =>
@@ -39,6 +41,9 @@ const norm = (s: string | null | undefined) =>
     .replace(/[µμ]/g, 'u')
     .replace(/[ωΩ]|ohms?/g, '') // toLowerCase turns Ω into ω
     .replace(/[\s\-_]+/g, '');
+
+/** "10kΩ" and "10K ohm". */
+export const sameValue = (a: string | null | undefined, b: string | null | undefined) => norm(a) === norm(b);
 
 const HARDWARE_TYPES: [RegExp, string][] = [
   [/standoff/i, 'standoff'],
@@ -87,6 +92,7 @@ export function parseDetectedParts(raw: string): DetectedPart[] {
         quantityIsEstimate: r.quantityIsEstimate === true,
         confidence: CONFIDENCES.includes(r.confidence) ? r.confidence : 'low',
         notes: str(r.notes),
+        drawing: str(r.drawing),
       },
     ];
   });

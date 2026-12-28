@@ -80,3 +80,19 @@ test('a review row can add to, or recount, a chosen existing part', async () => 
   ).rejects.toThrow('was deleted');
 });
 
+
+test('a chosen drawing is saved with the part, and a later scan never replaces it', async () => {
+  const db = memoryDb();
+  await migrate(db);
+  const save = async (drawing: string | null) => saveScan(db, await analyzedScan(db, 'scans/d.jpg'), [{ ...resistor, drawing }]);
+  const drawing = async () => (await listParts(db, ''))[0]!.drawing;
+  await save(null); // as every part before scans chose
+  await save('null');
+  expect(await drawing()).toBeNull(); // "nothing fits" doesn't take away a picture it had
+  await save('{"item":{"kind":"knob"}}');
+  await save('{"item":{"kind":"flux"}}');
+  expect(await drawing()).toBe('{"item":{"kind":"knob"}}');
+  const part = (await listParts(db, ''))[0]!;
+  await updatePart(db, { ...part, drawing: null });
+  expect(await drawing()).toBeNull();
+});

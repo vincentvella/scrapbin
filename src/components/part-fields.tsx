@@ -4,9 +4,10 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Chip, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { drawingAfterEdit } from '@/lib/drawing';
 import { CATEGORIES, type Category } from '@/lib/parts';
 
-export type PartFieldValues = { name: string; category: Category; value: string | null; package: string | null };
+export type PartFieldValues = { name: string; category: Category; value: string | null; package: string | null; drawing?: string | null };
 
 type Props = {
   part: PartFieldValues;
@@ -17,8 +18,12 @@ type Props = {
 
 /** Name, category, value and package editors, shared by the review screens and part detail. */
 export function PartFields({ part, onChange, labeled }: Props) {
+  const edit = (change: Partial<PartFieldValues>) => {
+    const next = { ...part, ...change };
+    onChange({ ...next, drawing: drawingAfterEdit(part, next) });
+  };
   const chips = CATEGORIES.map((c) => (
-    <Chip key={c} label={c} selected={part.category === c} onPress={() => onChange({ ...part, category: c })} />
+    <Chip key={c} label={c} selected={part.category === c} onPress={() => edit({ category: c })} />
   ));
   return (
     <View style={styles.wrap}>
@@ -27,7 +32,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
           accessibilityLabel="Part name"
           placeholder="Name (e.g. NE555 timer)"
           value={part.name}
-          onChangeText={(name) => onChange({ ...part, name })}
+          onChangeText={(name) => edit({ name })}
         />
       </Labeled>
       <Labeled label="Category" show={labeled}>
@@ -45,7 +50,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
             accessibilityLabel="Value"
             placeholder={labeled ? '10kΩ, 100nF, M3×8mm' : 'Value (e.g. 10kΩ)'}
             value={part.value ?? ''}
-            onChangeText={(v) => onChange({ ...part, value: v || null })}
+            onChangeText={(v) => edit({ value: v || null })}
           />
         </Labeled>
         <Labeled label="Package" show={labeled} style={styles.half}>
@@ -53,7 +58,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
             accessibilityLabel="Package"
             placeholder={labeled ? 'DIP-8, 0805, 5mm' : 'Package (e.g. DIP-8)'}
             value={part.package ?? ''}
-            onChangeText={(v) => onChange({ ...part, package: v || null })}
+            onChangeText={(v) => edit({ package: v || null })}
           />
         </Labeled>
       </View>
