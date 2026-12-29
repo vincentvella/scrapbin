@@ -364,7 +364,7 @@ export function IdeaDetail({ api, idea, jobs, inventory, photoUrl, onOpenPart, o
                 </ThemedText>
                 <View style={styles.drawing}>{p && <PartDrawing part={p} photoUrl={photoUrl} />}</View>
                 <ThemedText type="small" themeColor={lack ? 'danger' : 'text'} style={styles.part}>
-                  {p ? [p.name, p.value].filter(Boolean).join(' ') : `part #${u.partId}`}
+                  {p ? [p.name, p.value].filter(Boolean).join(' ') : 'A deleted part'}
                   {lack ? ` (${lack})` : ''}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.role}>

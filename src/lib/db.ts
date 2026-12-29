@@ -176,7 +176,18 @@ export async function updatePart(db: SQLiteDatabase, p: Omit<Part, 'created_at' 
   }
 }
 
-export const deletePart = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM parts WHERE id = ?', id);
+/** SQLite gives a deleted part's number to the next new one, so ideas have to let go of it (0 is no part). */
+export async function deletePart(db: SQLiteDatabase, id: number) {
+  await db.withTransactionAsync(async () => {
+    for (const row of await db.getAllAsync<{ id: number; idea_json: string }>('SELECT id, idea_json FROM ideas')) {
+      const idea = JSON.parse(row.idea_json) as Idea;
+      if (!idea.uses.some((u) => u.partId === id)) continue;
+      const uses = idea.uses.map((u) => (u.partId === id ? { ...u, partId: 0 } : u));
+      await db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', JSON.stringify({ ...idea, uses }), row.id);
+    }
+    await db.runAsync('DELETE FROM parts WHERE id = ?', id);
+  });
+}
 
 export const partScans = (db: SQLiteDatabase, partId: number) =>
   db.getAllAsync<{ scan_id: number; quantity: number; created_at: string; photo_path: string }>(
