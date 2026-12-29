@@ -101,14 +101,30 @@ export async function pullIdeas(db: SQLiteDatabase, { ideas, merged }: Remote) {
 /** What an idea says, whichever ids its parts have. */
 const wording = (idea: SyncedIdea) => JSON.stringify([idea.title, idea.summary, idea.difficulty, idea.hours, idea.uses.map((u) => [u.quantity, u.role]), idea.missing.map((m) => [m.name, m.quantity, m.why]), idea.steps]);
 
-/** First meeting of these ideas and this account, inside a transaction. One that no longer reads the same on both sides becomes two, so neither version is lost. */
+/**
+ * First meeting of these ideas and this account, inside a transaction. One that no longer reads the same on both sides becomes two, so neither version is lost.
+ * An inventory copied or restored from before it synced has the same ideas without their ids, so those are told by when they were made and what they say.
+ */
 export async function meetIdeas(db: SQLiteDatabase, { ideas }: Remote) {
   const known = new Map(ideas.map((i) => [i.id, i]));
   await db.runAsync('DELETE FROM idea_sync');
-  for (const row of await savedIdeas(db)) {
-    const theirs = row.sync_id && known.get(row.sync_id);
-    if (!theirs) continue; // sent as new
-    if (wording(outgoing(row.idea_json, new Map())) !== wording(theirs.idea)) await db.runAsync('UPDATE ideas SET sync_id = NULL WHERE id = ?', row.id);
-    else await setShadow(db, { sync_id: theirs.id, version: theirs.version, idea_json: row.idea_json, guide_json: theirs.guide && row.guide_json });
+  const rows = await savedIdeas(db);
+  const unclaimed = new Set(ideas);
+  for (const row of rows) if (row.sync_id && known.has(row.sync_id)) unclaimed.delete(known.get(row.sync_id)!);
+  for (const row of rows) {
+    const says = wording(outgoing(row.idea_json, new Map()));
+    let theirs = row.sync_id ? known.get(row.sync_id) : undefined;
+    if (theirs && says !== wording(theirs.idea)) {
+      await db.runAsync('UPDATE ideas SET sync_id = NULL WHERE id = ?', row.id);
+      continue;
+    }
+    if (!theirs) {
+      // Two different guides can't share an idea, so then both ideas stay.
+      theirs = [...unclaimed].find((i) => i.createdAt === row.created_at && wording(i.idea) === says && (!i.guide || !row.guide_json || i.guide === row.guide_json));
+      if (!theirs) continue; // sent as new
+      unclaimed.delete(theirs);
+      await db.runAsync('UPDATE ideas SET sync_id = ? WHERE id = ?', theirs.id, row.id);
+    }
+    await setShadow(db, { sync_id: theirs.id, version: theirs.version, idea_json: row.idea_json, guide_json: theirs.guide && row.guide_json });
   }
 }

@@ -438,6 +438,33 @@ test('signing out and back in finds the same ideas, and keeps both versions of o
   expect(c.ideas()).toHaveLength(3);
 });
 
+test('a copy of an inventory from before it synced finds its ideas in the account instead of adding them again', async () => {
+  const c = cloud();
+  const mac = await device(c);
+  await mac.scan({ quantity: 5 });
+  const uses = [{ partId: (await mac.find('Resistor')).id, quantity: 2, role: 'pull-up' }];
+  for (const title of ['Lamp', 'Clock', 'Radio', 'Fan']) await mac.keep(title, uses);
+  await mac.guide(await mac.idea('Clock'), { title: 'Clock board' });
+  await mac.guide(await mac.idea('Radio'), { title: 'Radio board' });
+  const copy = await device(c);
+  await copy.scan({ quantity: 5 });
+  for (const i of await mac.db.getAllAsync<Record<'request' | 'idea_json' | 'created_at' | 'guide_json', string | null>>('SELECT * FROM ideas ORDER BY id'))
+    await copy.db.runAsync('INSERT INTO ideas (request, idea_json, created_at, saved, guide_json) VALUES (?, ?, ?, 1, ?)', i.request, i.idea_json, i.created_at, i.guide_json);
+  await copy.guide(await copy.idea('Lamp'), { title: 'Lamp board' }); // only here
+  await copy.guide(await copy.idea('Radio'), { title: 'Another radio board' }); // not the account's
+  await copy.refine(await copy.idea('Fan'), { summary: 'Blows' });
+  await mac.online();
+  await copy.online();
+  await copy.sync.join('same');
+  await settle(mac, copy);
+  expect(copy.sync.state()).toEqual({ inBoth: 0, error: null });
+  const projects = await mac.projects();
+  expect(await copy.projects()).toEqual(projects);
+  expect(projects.map((p) => p.title).sort()).toEqual(['Clock', 'Fan', 'Fan', 'Lamp', 'Radio', 'Radio']);
+  expect((await mac.idea('Lamp')).hasGuide).toBe(true);
+  expect(await copy.counts()).toEqual({ 'Resistor 10k': 5 });
+});
+
 const seeds = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: 16 }, (_, i) => i + 1);
 test.each(seeds)('random edits, restarts and lost connections end the same everywhere (seed %i)', async (seed) => {
   let s = seed * 7919;
