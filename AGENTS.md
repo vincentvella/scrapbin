@@ -52,7 +52,7 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 ## Live sync
 
-Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. It has only run locally, never with real Clerk or a deployed cloud.
+Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. Checked by hand on 2026-12-28 with a Clerk development instance and the deployed Worker (`scrapbin-cloud`, from `bunx wrangler deploy -c cloud/wrangler.jsonc`), on a Mac and an iOS simulator. Not yet on a physical phone, on Android or with a Clerk production instance.
 
 The syncing and browser sign-in come from [`tidesync`](https://github.com/vincentvella/tidesync), our own npm library (checked out at `~/Workspace/tidesync`). Fix or extend them there, not here. Its README explains the rules, such as sending amounts (`by: -2`) and never totals.
 
