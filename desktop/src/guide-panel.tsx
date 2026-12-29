@@ -7,7 +7,7 @@ import { Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import type { SavedIdea } from '@/lib/db';
-import { BOARDS, type BoardName, type GuideView } from '@/lib/guide';
+import { BOARDS, GUIDE_NOTES, type BoardName, type GuideView } from '@/lib/guide';
 
 import { complain, JobStatus, type BrainstormJob } from './jobs';
 import type { Api } from './server';
@@ -69,12 +69,13 @@ export function GuidePanel({ api, idea, photoUrl, onClose }: PanelProps) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const [guide, setGuide] = useState<GuideView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [index, setIndex] = useState(0);
+  const [chosen, setIndex] = useState(0);
 
   useEffect(() => {
     api<GuideView>(`/ideas/${idea.id}/guide`).then(setGuide, (e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [api, idea.id]);
+  }, [api, idea]); // the idea is a new object after every refresh, and another device may have replaced its guide
 
+  const index = Math.min(chosen, (guide?.steps.length ?? 1) - 1);
   const step = guide?.steps[index];
   return (
     <ScrollView contentOffset={{ x: 0, y: 0 }} contentContainerStyle={styles.body}>
@@ -107,10 +108,10 @@ export function GuidePanel({ api, idea, photoUrl, onClose }: PanelProps) {
             <View style={styles.gap}>
               <ThemedText type="smallBold">Solder these, one at a time</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                The board is turned over like a page, so column 1 is on the right. Solder at every ringed hole and nowhere else. Bare wire must not touch a track with another number unless they meet at a ringed hole.
+                {GUIDE_NOTES.turnedOver}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                Bare wire is metal wire with no plastic on it, like the legs you cut off resistors. No bare wire? Use insulated wire, or a jumper with its ends cut off: strip both ends of each piece and solder one piece from each ringed hole to the next. Jumpers are thin, so use them for signals and small currents, not for motors, LED strips or their supply.
+                {GUIDE_NOTES.bareWire}
               </ThemedText>
               {step.joins.map((join, i) => <ThemedText key={i}>{i + 1}. {join[0]!.toUpperCase() + join.slice(1)}</ThemedText>)}
             </View>
@@ -123,7 +124,7 @@ export function GuidePanel({ api, idea, photoUrl, onClose }: PanelProps) {
             resizeMode="contain"
           />
           <ThemedText type="small" themeColor="textSecondary">
-            The layout is checked against the circuit Claude planned, but nothing checks that the circuit itself works. Look it over before you power it. Parts off the board are not to scale, so go by the names printed on yours.
+            {GUIDE_NOTES.checked}
           </ThemedText>
         </>
       )}

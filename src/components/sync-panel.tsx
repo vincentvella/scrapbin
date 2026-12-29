@@ -17,7 +17,7 @@ const STATUS: Record<Snapshot['status'], string> = {
 
 type Props = { snapshot: Snapshot; act: (action: Action) => Promise<void> };
 
-/** Sync for the inventory: sign in, see how it's going, sign out. */
+/** Sync for parts and projects: sign in, see how it's going, sign out. */
 export function SyncPanel({ snapshot, act }: Props) {
   const { signedIn, status, waiting, inBoth, error } = snapshot;
   const [busy, setBusy] = useState(false);
@@ -30,7 +30,7 @@ export function SyncPanel({ snapshot, act }: Props) {
   }
 
   const signOut = () =>
-    Alert.alert('Sign out?', `Your parts stay on this device${waiting ? `, but ${waiting} ${waiting === 1 ? 'change has' : 'changes have'} not reached your other devices yet` : ' and stop syncing'}`, [
+    Alert.alert('Sign out?', `Your parts and projects stay on this device${waiting ? `, but ${waiting} ${waiting === 1 ? 'change has' : 'changes have'} not reached your other devices yet` : ' and stop syncing'}`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void run({ type: 'sign-out' }) },
     ]);
@@ -38,7 +38,7 @@ export function SyncPanel({ snapshot, act }: Props) {
   return (
     <View style={styles.gap}>
       <ThemedText themeColor="textSecondary">
-        Keeps your parts and counts the same on every device you sign in on. Photos, unfinished scans and project ideas stay on this device
+        Keeps your parts, counts, saved projects and build guides the same on every device you sign in on. Photos and unfinished scans stay on this device
       </ThemedText>
       {signedIn && (
         <ThemedText accessibilityLabel={`Sync status ${inBoth ? 'waiting for you' : status}`} type="smallBold">
@@ -46,7 +46,7 @@ export function SyncPanel({ snapshot, act }: Props) {
           {!inBoth && waiting > 0 && ` · ${waiting} waiting to send`}
         </ThemedText>
       )}
-      {error && <ThemedText>Sync could not update your parts: {error}</ThemedText>}
+      {error && <ThemedText>Sync could not update this device: {error}</ThemedText>}
       {(!signedIn || status === 'signed-out') && <Button title="Sign in with your browser" busy={busy} onPress={signIn} />}
       {signedIn && inBoth > 0 && (
         <View style={styles.gap}>

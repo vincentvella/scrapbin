@@ -131,6 +131,15 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
       CREATE TABLE IF NOT EXISTS sync_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, change TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sync_user (id INTEGER PRIMARY KEY CHECK (id = 1), user TEXT NOT NULL);
     `),
+  // 9: live sync for saved ideas and their guides
+  async (db) => {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(ideas)`);
+    if (!cols.some((c) => c.name === 'sync_id')) await db.execAsync(`ALTER TABLE ideas ADD COLUMN sync_id TEXT`);
+    await db.execAsync(`
+      CREATE UNIQUE INDEX IF NOT EXISTS ideas_sync_id ON ideas(sync_id);
+      CREATE TABLE IF NOT EXISTS idea_sync (sync_id TEXT PRIMARY KEY, version TEXT NOT NULL, idea_json TEXT NOT NULL, guide_json TEXT);
+    `);
+  },
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -176,12 +185,12 @@ export function exclusive<T>(db: SQLiteDatabase, work: () => Promise<T>): Promis
 const transaction = (db: SQLiteDatabase, work: () => Promise<void>) => exclusive(db, () => db.withTransactionAsync(work));
 
 const watchers = new Set<() => void>();
-/** Hears about every change to the parts, made here or synced from another device. */
-export function watchParts(watcher: () => void) {
+/** Hears about every change to the parts and saved ideas, made here or synced from another device. */
+export function watchData(watcher: () => void) {
   watchers.add(watcher);
   return () => void watchers.delete(watcher);
 }
-export const partsChanged = () => watchers.forEach((w) => w());
+export const dataChanged = () => watchers.forEach((w) => w());
 
 // Parts
 
@@ -220,12 +229,29 @@ export async function updatePart(db: SQLiteDatabase, edit: Edit, was: Edit) {
       throw e;
     }
   });
-  partsChanged();
+  dataChanged();
+}
+
+/** Makes ideas that use one part use another, or none (0). Call it inside a transaction. */
+export async function repointIdeas(db: SQLiteDatabase, from: number, into: number) {
+  for (const row of await db.getAllAsync<{ id: number; sync_id: string | null; idea_json: string }>('SELECT id, sync_id, idea_json FROM ideas')) {
+    const idea = JSON.parse(row.idea_json) as Idea;
+    if (!idea.uses.some((u) => u.partId === from)) continue;
+    const json = JSON.stringify({ ...idea, uses: idea.uses.map((u) => (u.partId === from ? { ...u, partId: into } : u)) });
+    await db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', json, row.id);
+    await db.runAsync('UPDATE idea_sync SET idea_json = ? WHERE sync_id = ?', json, row.sync_id); // the same idea still, so nothing to send
+  }
+}
+
+/** SQLite gives a deleted part's number to the next new one, so ideas have to let go of it. Call it inside a transaction. */
+export async function dropPart(db: SQLiteDatabase, id: number) {
+  await repointIdeas(db, id, 0);
+  await db.runAsync('DELETE FROM parts WHERE id = ?', id);
 }
 
 export async function deletePart(db: SQLiteDatabase, id: number) {
-  await exclusive(db, () => db.runAsync('DELETE FROM parts WHERE id = ?', id));
-  partsChanged();
+  await transaction(db, () => dropPart(db, id));
+  dataChanged();
 }
 
 export const partScans = (db: SQLiteDatabase, partId: number) =>
@@ -295,7 +321,7 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
     }
     await db.runAsync(`UPDATE scans SET status='saved' WHERE id=?`, scanId);
   });
-  partsChanged();
+  dataChanged();
 }
 
 // Ideas
@@ -343,17 +369,32 @@ export async function rateIdea(db: SQLiteDatabase, id: number, liked: boolean, n
     if (liked) await db.runAsync('UPDATE ideas SET saved = 1 WHERE id = ?', id);
     else await db.runAsync('DELETE FROM ideas WHERE id = ?', id);
   });
+  dataChanged();
 }
 
 /** Replace an idea's content (after refining it), keeping its id and whether it's saved. Its guide was for the old version, so it goes. */
-export const updateIdea = (db: SQLiteDatabase, id: number, idea: Idea) =>
-  db.runAsync('UPDATE ideas SET idea_json = ?, guide_json = NULL WHERE id = ?', JSON.stringify(idea), id);
+export async function updateIdea(db: SQLiteDatabase, id: number, idea: Idea) {
+  await exclusive(db, () => db.runAsync('UPDATE ideas SET idea_json = ?, guide_json = NULL WHERE id = ?', JSON.stringify(idea), id));
+  dataChanged();
+}
 
 export const getGuide = async (db: SQLiteDatabase, id: number) =>
   (await db.getFirstAsync<{ guide_json: string | null }>('SELECT guide_json FROM ideas WHERE id = ?', id))?.guide_json ?? null;
 
-export const saveGuide = (db: SQLiteDatabase, id: number, guide: object) =>
-  db.runAsync('UPDATE ideas SET guide_json = ? WHERE id = ?', JSON.stringify(guide), id);
+/** `madeFrom` is the idea the guide was made for: another device may have reworked it meanwhile, and then the guide doesn't fit. */
+export async function saveGuide(db: SQLiteDatabase, madeFrom: SavedIdea, guide: object) {
+  const plan = (i: Idea) => JSON.stringify([i.title, i.summary, i.steps]);
+  await exclusive(db, async () => {
+    const now = (await listIdeas(db)).find((i) => i.id === madeFrom.id);
+    if (!now) throw new Error('That idea was deleted.');
+    if (plan(now) !== plan(madeFrom)) throw new Error('The idea changed on another device while Claude worked. Make the guide again.');
+    await db.runAsync('UPDATE ideas SET guide_json = ? WHERE id = ?', JSON.stringify(guide), madeFrom.id);
+  });
+  dataChanged();
+}
 
-export const deleteIdea = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM ideas WHERE id = ?', id);
+export async function deleteIdea(db: SQLiteDatabase, id: number) {
+  await exclusive(db, () => db.runAsync('DELETE FROM ideas WHERE id = ?', id));
+  dataChanged();
+}
 

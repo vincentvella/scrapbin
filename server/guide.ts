@@ -1,10 +1,11 @@
 // Build guides: Claude lays the circuit out, soldermate checks and draws it, macOS turns the drawing into a PNG
 // (the Mac app can't show SVG).
-import { GUIDE_SCHEMA, describe, guidePrompt, partsList, readGuide, themes, underside, type Guide } from 'soldermate';
+import { GUIDE_SCHEMA, guidePrompt, readGuide, themes, underside, type Guide } from 'soldermate';
 import { stepSvg } from 'soldermate/static';
 
 import type { SavedIdea } from '../src/lib/db';
 import { BOARDS, type BoardName, type GuideView } from '../src/lib/guide';
+import { boardLabel, guideNeeds } from '../src/lib/guide-text';
 import { runClaude } from './claude';
 import { svgToPng, type Scheme } from './drawing';
 
@@ -29,16 +30,11 @@ export async function writeGuide(idea: SavedIdea, parts: string, boardName: Boar
 
 export function viewGuide(json: string): GuideView {
   const guide = JSON.parse(json) as Guide;
-  const board = Object.values(BOARDS).find((b) => JSON.stringify(b.board) === JSON.stringify(guide.board));
   return {
     version: Bun.hash(json).toString(36),
     title: guide.title,
-    board: board?.label ?? 'Board',
-    needs: [
-      ...partsList(guide).map(({ part, quantity }) => `${quantity}× ${describe(part)}`),
-      ...(guide.steps.some((s) => s.add?.some((p) => p.part.kind === 'trace')) ? ['Bare wire: legs cut off resistors, or stripped wire'] : []),
-      ...(guide.devices ?? []).map((d) => (d.kind === 'other' ? `1× ${d.name}` : `1× ${d.kind.replace(/-/g, ' ')} (“${d.id}”)`)),
-    ],
+    board: boardLabel(guide),
+    needs: guideNeeds(guide),
     steps: guide.steps.map((step, i) => {
       const [, width, height] = stepSvg(guide, i).match(/width="([\d.]+)" height="([\d.]+)"/)!;
       return { text: step.text, joins: underside(guide, i).map((j) => j.text), width: Number(width), height: Number(height) };

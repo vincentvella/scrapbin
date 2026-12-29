@@ -21,6 +21,16 @@ export const BOARDS = {
 } as const;
 export type BoardName = keyof typeof BOARDS;
 
+/** Said beside the drawings, on both apps. */
+export const GUIDE_NOTES = {
+  turnedOver:
+    'The board is turned over like a page, so column 1 is on the right. Solder at every ringed hole and nowhere else. Bare wire must not touch a track with another number unless they meet at a ringed hole.',
+  bareWire:
+    'Bare wire is metal wire with no plastic on it, like the legs you cut off resistors. No bare wire? Use insulated wire, or a jumper with its ends cut off: strip both ends of each piece and solder one piece from each ringed hole to the next. Jumpers are thin, so use them for signals and small currents, not for motors, LED strips or their supply.',
+  checked:
+    'The layout is checked against the circuit Claude planned, but nothing checks that the circuit itself works. Look it over before you power it. Parts off the board are not to scale, so go by the names printed on yours.',
+};
+
 /** A guide as the Mac app shows it; the pictures come from the server's /photos/guides/. */
 export type GuideView = {
   /** Changes with the guide, so an old picture is never shown for a new one. */

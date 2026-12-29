@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import type { SyncDb } from 'tidesync';
 
 import { openDb } from '../../server/sqlite';
-import { createScan, deletePart, listIdeas, listParts, migrate, partScans, saveIdeas, saveScan, setScanAnalyzed, updatePart, type Part, type ReviewItem } from '../lib/db';
+import { createScan, deleteIdea, deletePart, getGuide, listIdeas, listParts, migrate, partScans, rateIdea, saveGuide, saveIdeas, saveScan, setScanAnalyzed, updateIdea, updatePart, type Part, type ReviewItem, type SavedIdea } from '../lib/db';
+import type { Idea } from '../lib/ideas';
 import { definition, everything, MAX, type Change } from './definition';
 import { syncInventory } from './inventory';
 
@@ -26,6 +27,7 @@ function cloud() {
   return {
     log,
     parts: () => everything(main).parts,
+    ideas: () => everything(main).ideas,
     account(user = 'vince') {
       let db = syncedDb();
       let seen = 0;
@@ -84,6 +86,10 @@ function cloud() {
           seen = 0;
           changed();
         },
+        signIn() {
+          who = user;
+          it.go(true);
+        },
         signOut() {
           online = false;
           who = null;
@@ -126,6 +132,29 @@ async function device(c: ReturnType<typeof cloud>, user?: string) {
     async remove(p: Part) {
       await deletePart(db, p.id);
       await sync.settled();
+    },
+    /** Brainstormed and kept. */
+    async keep(title: string, uses: Idea['uses'] = []) {
+      await saveIdeas(db, 'for my desk', [{ title, summary: 'Glows', difficulty: 'easy', hours: 1.5, uses, missing: [{ name: 'Fuse', quantity: 1, why: 'Safety' }], steps: ['Solder it'] }]);
+      const { id } = (await listIdeas(db)).find((i) => i.title === title && !i.saved)!;
+      await rateIdea(db, id, true, null);
+      await sync.settled();
+    },
+    idea: async (title: string) => (await listIdeas(db)).find((i) => i.title === title)!,
+    async refine({ id, title, summary, difficulty, hours, uses, missing, steps }: SavedIdea, change: Partial<Idea>) {
+      await updateIdea(db, id, { title, summary, difficulty, hours, uses, missing, steps, ...change });
+      await sync.settled();
+    },
+    async guide(idea: SavedIdea, guide: object) {
+      await saveGuide(db, idea, guide);
+      await sync.settled();
+    },
+    /** Saved ideas as they read, with parts by name, so devices can be compared. */
+    async projects() {
+      const names = new Map((await listParts(db, '')).map((p) => [p.id, `${p.name} ${p.value}`]));
+      const saved = (await listIdeas(db)).filter((i) => i.saved);
+      const read = await Promise.all(saved.map(async ({ id, uses, ...i }) => ({ ...i, uses: uses.map((u) => ({ ...u, partId: names.get(u.partId) ?? null })), guide: await getGuide(db, id) })));
+      return read.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     },
     async online(on = true) {
       account.go(on);
@@ -233,7 +262,7 @@ test('two parts a device already has can turn out to be one', async () => {
   await phone.online();
   await settle(mac, phone);
   for (const d of [mac, phone]) expect(await d.counts()).toEqual({ 'Resistor 10k': 25 });
-  expect((await listIdeas(phone.db))[0].uses).toEqual([{ partId: old.id, quantity: 4, role: 'LED, pull-up' }]);
+  expect((await listIdeas(phone.db))[0].uses).toEqual([use(old.id, 'LED'), use(old.id, 'pull-up')]);
   expect(await partScans(phone.db, old.id)).toMatchObject([{ quantity: 5 }]);
 });
 
@@ -308,6 +337,107 @@ test('a change written down but not handed over before a crash is sent once', as
   expect(c.parts()).toMatchObject([{ quantity: 15 }]);
 });
 
+test('kept ideas and their guides follow the parts they use; drafts stay', async () => {
+  const c = cloud();
+  const [mac, phone] = [await device(c), await device(c)];
+  await phone.scan({ name: 'Fan', value: null }, { quantity: 4 }); // so its number ids differ
+  await mac.scan({ quantity: 20 });
+  const resistor = (await mac.find('Resistor')).id;
+  await mac.keep('Lamp', [{ partId: resistor, quantity: 2, role: 'pull-up' }, { partId: 999, quantity: 1, role: 'deleted since' }]);
+  await saveIdeas(mac.db, '', [{ title: 'Draft', summary: '', difficulty: 'easy', hours: 1, uses: [], missing: [], steps: [] }]);
+  await mac.guide(await mac.idea('Lamp'), { title: 'Lamp board', steps: [{ text: 'One' }] });
+  await mac.online();
+  await phone.online();
+  await phone.sync.join('add');
+  await settle(mac, phone);
+  expect(await phone.projects()).toEqual(await mac.projects());
+  expect(await phone.projects()).toMatchObject([{ title: 'Lamp', request: 'for my desk', hasGuide: true, uses: [{ partId: 'Resistor 10k' }, { partId: null }] }]);
+  expect(await listIdeas(phone.db)).toHaveLength(1);
+
+  // Deleting a part the idea uses changes nothing about the idea, so its guide stays.
+  const sent = c.log.length;
+  await mac.remove(await mac.find('Resistor'));
+  await settle(mac, phone);
+  expect(c.log).toHaveLength(sent + 1);
+  expect((await phone.idea('Lamp')).hasGuide).toBe(true);
+
+  await phone.refine(await phone.idea('Lamp'), { title: 'Lantern' }); // which drops the guide
+  await settle(mac, phone);
+  expect(await mac.projects()).toMatchObject([{ title: 'Lantern', hasGuide: false }]);
+  await mac.online(false);
+  await deleteIdea(phone.db, (await phone.idea('Lantern')).id);
+  await mac.refine(await mac.idea('Lantern'), { summary: 'Brighter' });
+  await mac.online();
+  await settle(mac, phone);
+  for (const d of [mac, phone]) expect(await d.projects()).toEqual([]);
+  expect(await mac.idea('Draft')).toBeDefined();
+});
+
+test('an idea never takes up a new part that got a deleted one\'s number', async () => {
+  const mac = await device(cloud()); // not even signed in
+  await mac.scan({ quantity: 1 });
+  const old = await mac.find('Resistor');
+  await mac.keep('Lamp', [{ partId: old.id, quantity: 1, role: 'pull-up' }]);
+  await mac.remove(old);
+  await mac.scan({ name: 'Fan', value: null });
+  expect((await mac.find('Fan')).id).toBe(old.id);
+  expect((await mac.idea('Lamp')).uses[0].partId).toBe(0);
+});
+
+test('a guide made for an idea that was reworked elsewhere never lands on the new version', async () => {
+  const c = cloud();
+  const [mac, phone] = [await device(c), await device(c)];
+  await mac.online();
+  await phone.online();
+  await mac.keep('Lamp');
+  await settle(mac, phone);
+  const before = await mac.idea('Lamp');
+  await mac.online(false);
+  await mac.guide(before, { title: 'Old', steps: [] });
+  await phone.refine(await phone.idea('Lamp'), { steps: ['Glue it'] });
+  await mac.online();
+  await settle(mac, phone);
+  for (const d of [mac, phone]) expect(await d.projects()).toMatchObject([{ steps: ['Glue it'], guide: null }]);
+  await expect(saveGuide(mac.db, before, {})).rejects.toThrow('changed on another device'); // still being made when the rework arrived
+  await mac.guide(await mac.idea('Lamp'), { title: 'New', steps: [] });
+  await settle(mac, phone);
+  expect((await phone.projects())[0].guide).toContain('New');
+});
+
+test('a guide too big to send stays here and holds nothing else up', async () => {
+  const c = cloud();
+  const [mac, phone] = [await device(c), await device(c)];
+  await mac.online();
+  await phone.online();
+  await mac.keep('Lamp');
+  await mac.guide(await mac.idea('Lamp'), { title: 'x'.repeat(MAX.guide) });
+  await mac.scan({ quantity: 3 });
+  await settle(mac, phone);
+  expect((await mac.idea('Lamp')).hasGuide).toBe(true);
+  expect((await phone.idea('Lamp')).hasGuide).toBe(false);
+  expect(await phone.counts()).toEqual({ 'Resistor 10k': 3 });
+});
+
+test('signing out and back in finds the same ideas, and keeps both versions of one that changed', async () => {
+  const c = cloud();
+  const mac = await device(c);
+  await mac.online();
+  await mac.keep('Lamp');
+  await mac.keep('Clock');
+  await mac.guide(await mac.idea('Clock'), { title: 'Clock board' });
+  const before = await mac.projects();
+  mac.account.signOut();
+  await mac.sync.settled();
+  expect(await mac.projects()).toEqual(before);
+  await mac.refine(await mac.idea('Lamp'), { title: 'Lantern' });
+  mac.account.signIn();
+  await settle(mac);
+  expect(mac.sync.state().error).toBeNull();
+  expect((await mac.projects()).map((p) => p.title).sort()).toEqual(['Clock', 'Lamp', 'Lantern']);
+  expect((await mac.idea('Clock')).hasGuide).toBe(true);
+  expect(c.ideas()).toHaveLength(3);
+});
+
 const seeds = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: 16 }, (_, i) => i + 1);
 test.each(seeds)('random edits, restarts and lost connections end the same everywhere (seed %i)', async (seed) => {
   let s = seed * 7919;
@@ -321,6 +451,16 @@ test.each(seeds)('random edits, restarts and lost connections end the same every
     const d = devices[roll(3)];
     const all = await d.parts();
     const p = all[roll(all.length || 1)];
+    const saved = (await listIdeas(d.db)).filter((x) => x.saved);
+    const idea = saved[roll(saved.length || 1)];
+    const did = roll(8);
+    if (did === 0) await d.keep(`Idea ${i}`, p ? [{ partId: p.id, quantity: 1 + roll(3), role: 'part' }] : []);
+    else if (did === 1 && idea) await d.refine(idea, { summary: `Take ${i}` });
+    else if (did === 2 && idea) await d.guide(idea, { title: `Made from ${idea.summary}` });
+    else if (did === 3 && idea && destructive) {
+      await deleteIdea(d.db, idea.id);
+      await d.sync.settled();
+    }
     const what = roll(destructive ? 9 : 6);
     if (what < 2 || !p) {
       const quantity = 1 + roll(9);
@@ -345,5 +485,9 @@ test.each(seeds)('random edits, restarts and lost connections end the same every
     expect(await d.db.getAllAsync('SELECT * FROM sync_outbox')).toEqual([]);
     expect(await d.db.getAllAsync('SELECT id FROM scan_items WHERE part_id NOT IN (SELECT id FROM parts)')).toEqual([]);
   }
+  const [first, ...rest] = await Promise.all(devices.map((d) => d.projects()));
+  for (const other of rest) expect(other).toEqual(first);
+  for (const p of first) if (p.guide) expect(JSON.parse(p.guide).title).toBe(`Made from ${p.summary}`);
+  if (!destructive) expect(first.flatMap((p) => p.uses.filter((u) => !u.partId))).toEqual([]); // no idea lost a part
   if (!destructive) expect(c.parts().reduce((n, p) => n + p.quantity, 0)).toBe(total); // every count once
 });

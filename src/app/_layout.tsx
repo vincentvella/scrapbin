@@ -23,6 +23,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Inventory' }} />
           <Stack.Screen name="scan/[id]" options={{ title: 'Review scan' }} />
           <Stack.Screen name="part/[id]" options={{ title: 'Part' }} />
+          <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
+          <Stack.Screen name="guide/[id]" options={{ title: 'Build guide' }} />
           <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
       </SQLiteProvider>

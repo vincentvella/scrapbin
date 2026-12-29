@@ -11,7 +11,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, Field, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { deletePart, getPart, partScans, updatePart, watchParts, type Part } from '@/lib/db';
+import { deletePart, getPart, partScans, updatePart, watchData, type Part } from '@/lib/db';
 import { photoUri } from '@/lib/photos';
 
 type ScanRef = Awaited<ReturnType<typeof partScans>>[number];
@@ -36,7 +36,7 @@ export default function PartScreen() {
       partScans(db, partId).then(setScans);
     };
     load();
-    return watchParts(load);
+    return watchData(load);
   }, [db, partId]);
 
   if (gone || !part)

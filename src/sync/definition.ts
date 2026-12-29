@@ -1,12 +1,13 @@
 // What syncs, shared by the phone, the Mac's server and the cloud. After editing a table, run `bun run sync:schema`.
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { defineSync, type SyncDb } from 'tidesync';
 import { z } from 'zod';
 
+import { DIFFICULTIES } from '../lib/ideas';
 import { CATEGORIES } from '../lib/parts';
 
-export const MAX = { quantity: 1_000_000, name: 300, key: 1500, notes: 5000, drawing: 5000, batch: 100 } as const;
+export const MAX = { quantity: 1_000_000, name: 300, key: 1500, notes: 5000, drawing: 5000, batch: 100, list: 200, guide: 60_000 } as const;
 
 export const parts = sqliteTable('parts', {
   id: text().primaryKey(),
@@ -24,6 +25,30 @@ export const parts = sqliteTable('parts', {
 export const merged = sqliteTable('merged', { id: text().primaryKey(), into: text().notNull(), quantity: integer().notNull() });
 export type SyncedPart = typeof parts.$inferSelect;
 
+const count = z.int().min(1).max(MAX.quantity);
+const idea = z.object({
+  title: z.string().min(1).max(MAX.name),
+  summary: z.string().max(MAX.notes),
+  difficulty: z.enum(DIFFICULTIES),
+  hours: z.number().positive().max(10_000),
+  /** `partId` is null for a part that was deleted. */
+  uses: z.array(z.object({ partId: z.uuid().nullable(), quantity: count, role: z.string().max(MAX.name) })).max(MAX.list),
+  missing: z.array(z.object({ name: z.string().max(MAX.name), quantity: count, why: z.string().max(MAX.notes) })).max(MAX.list),
+  steps: z.array(z.string().max(MAX.notes)).max(MAX.list),
+});
+export type SyncedIdea = z.infer<typeof idea>;
+/** Saved project ideas, each with its build guide. */
+export const ideas = sqliteTable('ideas', {
+  id: text().primaryKey(),
+  /** The change that last set `idea`. A guide says which version it was made from. */
+  version: text().notNull(),
+  request: text(),
+  createdAt: text().notNull(),
+  idea: text({ mode: 'json' }).$type<SyncedIdea>().notNull(),
+  /** soldermate's `Guide`, as JSON. */
+  guide: text(),
+});
+
 const quantity = z.int().min(0).max(MAX.quantity);
 /** What makes it the part it is. It changes as a whole, because the key comes from all of it. */
 const identity = z.object({
@@ -40,6 +65,10 @@ const change = z.discriminatedUnion('type', [
   z.object({ id: z.uuid(), type: z.literal('edit'), partId: z.uuid(), identity: identity.optional(), notes: notes.optional(), drawing: drawing.optional() }),
   z.object({ id: z.uuid(), type: z.literal('adjust'), partId: z.uuid(), by: z.int().min(-MAX.quantity).max(MAX.quantity) }),
   z.object({ id: z.uuid(), type: z.literal('remove'), partId: z.uuid() }),
+  z.object({ id: z.uuid(), type: z.literal('add-idea'), ideaId: z.uuid(), request: z.string().max(MAX.notes).nullable(), createdAt: z.iso.datetime(), idea }),
+  z.object({ id: z.uuid(), type: z.literal('edit-idea'), ideaId: z.uuid(), idea }),
+  z.object({ id: z.uuid(), type: z.literal('guide'), ideaId: z.uuid(), version: z.uuid(), guide: z.string().min(1).max(MAX.guide) }),
+  z.object({ id: z.uuid(), type: z.literal('remove-idea'), ideaId: z.uuid() }),
 ]);
 export type Change = z.infer<typeof change>;
 
@@ -56,15 +85,24 @@ function merge(db: SyncDb, from: Pick<SyncedPart, 'id' | 'quantity' | 'notes' | 
 export const definition = defineSync<Change>({
   protocol: 1,
   change,
-  tables: [parts, merged],
+  tables: [parts, merged, ideas],
   apply(db, c) {
-    if (c.type === 'add') {
-      for (const part of c.parts) {
-        const same = byKey(db, part.key);
-        if (same) merge(db, part, same);
-        else db.insert(parts).values(part).run();
-      }
-      return;
+    switch (c.type) {
+      case 'add':
+        for (const part of c.parts) {
+          const same = byKey(db, part.key);
+          if (same) merge(db, part, same);
+          else db.insert(parts).values(part).run();
+        }
+        return;
+      case 'add-idea':
+        return void db.insert(ideas).values({ id: c.ideaId, version: c.id, request: c.request, createdAt: c.createdAt, idea: c.idea }).onConflictDoNothing().run();
+      case 'edit-idea':
+        return void db.update(ideas).set({ version: c.id, idea: c.idea, guide: null }).where(eq(ideas.id, c.ideaId)).run();
+      case 'guide': // ignored when another device has reworked the idea since
+        return void db.update(ideas).set({ guide: c.guide }).where(and(eq(ideas.id, c.ideaId), eq(ideas.version, c.version))).run();
+      case 'remove-idea':
+        return void db.delete(ideas).where(eq(ideas.id, c.ideaId)).run();
     }
     const alias = db.select().from(merged).where(eq(merged.id, c.partId)).get();
     const id = alias?.into ?? c.partId;
@@ -98,5 +136,6 @@ export const definition = defineSync<Change>({
 
 export const everything = (db: SyncDb) => ({
   parts: db.select().from(parts).orderBy(asc(parts.id)).all(),
+  ideas: db.select().from(ideas).orderBy(asc(ideas.id)).all(),
   merged: new Map(db.select().from(merged).all().map((m) => [m.id, m.into])),
 });

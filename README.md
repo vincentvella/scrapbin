@@ -28,7 +28,7 @@ bun install
 bun run macos   # first build compiles React Native and Hermes from source (several minutes)
 ```
 
-The Mac and phone inventories are separate for now.
+The Mac and phone inventories are separate unless live sync is set up; see “Live sync” in AGENTS.md. It hasn't run against real accounts yet.
 
 ## Develop
 

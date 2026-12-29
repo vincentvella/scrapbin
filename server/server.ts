@@ -143,7 +143,7 @@ const startGuide = (idea: db.SavedIdea, board: BoardName) =>
       }),
       ...idea.missing.map((m) => `${m.name} (to buy) | - | - | ${m.quantity} | ${m.why}`),
     ];
-    await db.saveGuide(sql, idea.id, await writeGuide(idea, lines.join('\n'), board));
+    await db.saveGuide(sql, idea, await writeGuide(idea, lines.join('\n'), board));
   });
 
 // Background queue: analyze pending scans oldest first, two at a time (Claude Code handles that fine,

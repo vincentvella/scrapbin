@@ -4,8 +4,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { SavedIdea } from '@/lib/db';
+import { DIFFICULTY_LABEL } from '@/lib/ideas';
 
-import { DIFFICULTY_LABEL } from './ideas-panel';
 import type { Selection } from './inventory-drawer';
 
 type Props = { ideas: SavedIdea[]; running: number; newIds: Set<number>; /** Sync is set up. */ sync: boolean; selection: Selection; onSelect: (s: Selection) => void };

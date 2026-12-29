@@ -4,9 +4,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SyncAccount } from 'tidesync';
 
-import { exclusive, partsChanged, watchParts, type Part } from '../lib/db';
-import type { Idea } from '../lib/ideas';
+import { dataChanged, dropPart, exclusive, repointIdeas, watchData, type Part } from '../lib/db';
 import { everything, MAX, type Change, type SyncedPart } from './definition';
+import { collectIdeas, meetIdeas, pullIdeas } from './ideas';
 
 type Local = Omit<Part, 'created_at' | 'updated_at'> & { key: string };
 type Shadow = Omit<SyncedPart, 'id'> & { sync_id: string; part_id: number };
@@ -39,8 +39,17 @@ const setPart = (db: SQLiteDatabase, id: number, p: Omit<SyncedPart, 'id'>) =>
 const localParts = (db: SQLiteDatabase) => db.getAllAsync<Local>('SELECT * FROM parts ORDER BY id');
 const shadows = (db: SQLiteDatabase) => db.getAllAsync<Shadow>('SELECT * FROM part_sync');
 
+type Collected = { changes: Change[]; updates: (() => Promise<unknown>)[] };
 /** Writes down what changed here since the last time, in one step with remembering that it did. */
-async function collect(db: SQLiteDatabase, uuid: () => string) {
+async function note(db: SQLiteDatabase, { changes, updates }: Collected) {
+  if (!changes.length) return;
+  await db.withTransactionAsync(async () => {
+    for (const change of changes) await db.runAsync('INSERT INTO sync_outbox (change) VALUES (?)', JSON.stringify(change));
+    for (const update of updates) await update();
+  });
+}
+
+async function collectParts(db: SQLiteDatabase, uuid: () => string): Promise<Collected> {
   const local = new Map((await localParts(db)).map((p) => [p.id, clean(p)]));
   const changes: Change[] = [];
   const added: { id: string; partId: number; part: Omit<SyncedPart, 'id'> }[] = [];
@@ -73,12 +82,8 @@ async function collect(db: SQLiteDatabase, uuid: () => string) {
   for (let i = 0; i < added.length; i += MAX.batch) {
     changes.push({ id: uuid(), type: 'add', parts: added.slice(i, i + MAX.batch).map(({ id, part }) => ({ id, ...part })) });
   }
-  if (!changes.length) return;
-  await db.withTransactionAsync(async () => {
-    for (const change of changes) await db.runAsync('INSERT INTO sync_outbox (change) VALUES (?)', JSON.stringify(change));
-    for (const update of updates) await update();
-    for (const { id, partId, part } of added) await setShadow(db, id, partId, part);
-  });
+  for (const { id, partId, part } of added) updates.push(() => setShadow(db, id, partId, part));
+  return { changes, updates };
 }
 
 /** Hands over what was written down. A crash in between hands it over again, which is harmless. */
@@ -92,22 +97,13 @@ async function deliver(db: SQLiteDatabase, account: Account) {
 /** Two parts here turned out to be one: history and ideas follow it. */
 async function fold(db: SQLiteDatabase, from: number, into: number) {
   await db.runAsync('UPDATE scan_items SET part_id = ? WHERE part_id = ?', into, from);
-  for (const row of await db.getAllAsync<{ id: number; idea_json: string }>('SELECT id, idea_json FROM ideas')) {
-    const idea = JSON.parse(row.idea_json) as Idea;
-    const moved = idea.uses.find((u) => u.partId === from);
-    if (!moved) continue;
-    const other = idea.uses.find((u) => u.partId === into);
-    const uses = other
-      ? idea.uses.filter((u) => u !== moved).map((u) => (u === other ? { ...u, quantity: u.quantity + moved.quantity, role: `${u.role}, ${moved.role}` } : u))
-      : idea.uses.map((u) => (u === moved ? { ...u, partId: into } : u));
-    await db.runAsync('UPDATE ideas SET idea_json = ? WHERE id = ?', JSON.stringify({ ...idea, uses }), row.id);
-  }
+  await repointIdeas(db, from, into);
   await db.runAsync('DELETE FROM parts WHERE id = ?', from);
 }
 
+type Remote = ReturnType<typeof everything>;
 /** Makes the inventory match the synced copy. True when that changed anything. */
-async function pull(db: SQLiteDatabase, account: Account) {
-  const remote = account.read(everything);
+async function pullParts(db: SQLiteDatabase, remote: Remote) {
   const byId = new Map(remote.parts.map((p) => [p.id, p]));
   let here = await shadows(db);
   const same = new Map(here.map((s) => [s.sync_id, s]));
@@ -124,7 +120,7 @@ async function pull(db: SQLiteDatabase, account: Account) {
       else if (into && byId.has(into)) {
         await setShadow(db, into, s.part_id, s);
         here.push({ ...s, sync_id: into });
-      } else await db.runAsync('DELETE FROM parts WHERE id = ?', s.part_id);
+      } else await dropPart(db, s.part_id);
     }
     const partOf = new Map(here.map((s) => [s.sync_id, s.part_id]));
     // Two parts may have swapped names, so every old key goes before any new one arrives.
@@ -143,12 +139,14 @@ async function pull(db: SQLiteDatabase, account: Account) {
 
 /** First meeting of this inventory and this account. */
 async function meet(db: SQLiteDatabase, account: Account, user: string, how: Join | null) {
-  const remote = new Map(account.read(everything).parts.map((p) => [p.key, p]));
+  const theirs = account.read(everything);
+  const remote = new Map(theirs.parts.map((p) => [p.key, p]));
   const both = (await localParts(db)).filter((p) => remote.has(clean(p).key));
   if (both.length && !how) return both.length;
   await db.withTransactionAsync(async () => {
     await db.execAsync('DELETE FROM part_sync; DELETE FROM sync_outbox; DELETE FROM sync_user;');
     await db.runAsync('INSERT INTO sync_user (id, user) VALUES (1, ?)', user);
+    await meetIdeas(db, theirs);
     if (how !== 'same') return; // sent as new parts, and the cloud adds them up
     for (const p of both) {
       const known = remote.get(clean(p).key)!;
@@ -176,7 +174,7 @@ export function syncInventory(db: SQLiteDatabase, account: Account, uuid: () => 
   async function once() {
     const now = account.state();
     if (!now.user) {
-      if (await user()) await db.execAsync('DELETE FROM part_sync; DELETE FROM sync_outbox; DELETE FROM sync_user;'); // signed out: the parts stay
+      if (await user()) await db.execAsync('DELETE FROM part_sync; DELETE FROM idea_sync; DELETE FROM sync_outbox; DELETE FROM sync_user;'); // signed out: parts and ideas stay
       return { inBoth: 0, error: null };
     }
     if ((await user()) !== now.user) {
@@ -185,12 +183,17 @@ export function syncInventory(db: SQLiteDatabase, account: Account, uuid: () => 
       if (inBoth) return { inBoth, error: null };
     }
     answer = null;
-    await collect(db, uuid);
+    await note(db, await collectParts(db, uuid));
+    await note(db, await collectIdeas(db, uuid)); // after the parts, whose ids it uses
     if (account.state().user !== now.user) return state;
     await deliver(db, account);
     // Only a caught-up copy can be trusted about what's gone.
     const { status, user: still } = account.state();
-    if (status === 'live' && still === now.user && (await pull(db, account))) partsChanged();
+    if (status === 'live' && still === now.user) {
+      const remote = account.read(everything);
+      const [parts, ideas] = [await pullParts(db, remote), await pullIdeas(db, remote)];
+      if (parts || ideas) dataChanged();
+    }
     return { inBoth: 0, error: null };
   }
 
@@ -211,7 +214,7 @@ export function syncInventory(db: SQLiteDatabase, account: Account, uuid: () => 
     })().finally(() => (running = null)));
   }
 
-  const stops = [account.subscribe(() => void run()), watchParts(() => void run())];
+  const stops = [account.subscribe(() => void run()), watchData(() => void run())];
   void run();
   return {
     state: () => state,

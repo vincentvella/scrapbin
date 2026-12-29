@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { join } from 'node:path';
 import { openSync } from 'tidesync/bun';
 
-import { watchParts } from '../src/lib/db';
+import { watchData } from '../src/lib/db';
 import { act, type Action, type SyncView } from '../src/sync/actions';
 import { syncConfig } from '../src/sync/config';
 import { definition } from '../src/sync/definition';
@@ -29,7 +29,7 @@ export async function macSync(data: string, db: SQLiteDatabase) {
     waiters = [];
   };
   account.subscribe(changed);
-  watchParts(changed); // so the app's lists follow what other devices do
+  watchData(changed); // so the app's lists follow what other devices do
   const inventory = syncInventory(db, account, () => crypto.randomUUID(), changed);
   const view = (): SyncView => {
     const { signedIn, status, waiting } = account.state();

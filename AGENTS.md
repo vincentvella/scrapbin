@@ -52,12 +52,13 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 ## Live sync
 
-Keeps parts and counts the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, ideas, guides and taste stay on each device. It has only run locally, never with real Clerk or a deployed cloud.
+Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. It has only run locally, never with real Clerk or a deployed cloud.
 
 The syncing and browser sign-in come from [`tidesync`](https://github.com/vincentvella/tidesync), our own npm library (checked out at `~/Workspace/tidesync`). Fix or extend them there, not here. Its README explains the rules, such as sending amounts (`by: -2`) and never totals.
 
-- `src/lib/db.ts` is still the inventory both apps read and write, with local number ids. Anything that writes to `parts` must go through `exclusive` and call `partsChanged`. Editing takes the part as it was before the edit, so another device's change isn't undone.
+- `src/lib/db.ts` is still the inventory both apps read and write, with local number ids. Anything that writes to `parts` or `ideas` must go through `exclusive` and call `dataChanged`. Editing takes the part as it was before the edit, so another device's change isn't undone.
 - `src/sync/inventory.ts` keeps the inventory and the synced copy in line. `part_sync` holds each part as it last was in both; what differs from it was changed here and gets sent. It only takes changes in, deletions included, while `live`, because a copy that's still loading looks like deleted parts.
+- `src/sync/ideas.ts` does the same for saved ideas, with `idea_sync`. A guide is sent with the version of the idea it was made from, and dropped if the idea has changed since. SQLite reuses a deleted part's number, so delete parts through `dropPart`, which makes ideas let go of it.
 - `src/sync/definition.ts` says what syncs and what each change does. Parts with the same `partKey` are the same part: adding one that exists adds its count. Run `bun run sync:schema` after changing a table, and read "Changing it later" in tidesync's README first.
 - Signing in with parts that are already in the account asks whether they're the same parts. Signing out keeps the parts on the device.
 - `src/sync/phone.ts` and `server/sync.ts` open it on each device, and `cloud/` is the Cloudflare Worker. On the Mac, sync runs in the server, not in the app.

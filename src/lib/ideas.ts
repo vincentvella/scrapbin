@@ -12,7 +12,8 @@ export type Idea = {
   steps: string[];
 };
 
-const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 export const IDEAS_SCHEMA = {
   type: 'object',

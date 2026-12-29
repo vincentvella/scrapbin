@@ -7,13 +7,12 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Part, SavedIdea, Taste } from '@/lib/db';
 import { BOARDS, type BoardName } from '@/lib/guide';
+import { DIFFICULTY_LABEL } from '@/lib/ideas';
 
 import { GuidePanel, GuideSection } from './guide-panel';
 import { complain, JobStatus, since, type BrainstormJob } from './jobs';
 import { PartDrawing } from './part-drawing';
 import type { Api } from './server';
-
-export const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 
 /** How many of an idea's parts you're short of right now. */
 const shortCount = (idea: SavedIdea, inventory: Map<number, Part>) =>
@@ -364,7 +363,7 @@ export function IdeaDetail({ api, idea, jobs, inventory, photoUrl, onOpenPart, o
                 </ThemedText>
                 <View style={styles.drawing}>{p && <PartDrawing part={p} photoUrl={photoUrl} />}</View>
                 <ThemedText type="small" themeColor={lack ? 'danger' : 'text'} style={styles.part}>
-                  {p ? [p.name, p.value].filter(Boolean).join(' ') : `part #${u.partId}`}
+                  {p ? [p.name, p.value].filter(Boolean).join(' ') : 'A deleted part'}
                   {lack ? ` (${lack})` : ''}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.role}>
