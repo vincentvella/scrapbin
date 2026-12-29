@@ -1,0 +1,30 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_SYNC_URL": "wss://scrapbin-cloud.vince-607.workers.dev/sync",
+        "EXPO_PUBLIC_SIGN_IN_URL": "https://correct-coyote-2014.clerk.accounts.dev",
+        "EXPO_PUBLIC_SIGN_IN_CLIENT": "u4alRYZKpA6xRG4E"
+      }
+    },
+    "simulator": {
+      "extends": "production",
+      "autoIncrement": false,
+      "ios": {
+        "simulator": true
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "T7Z4ML4MH6"
+      }
+    }
+  }
+}
