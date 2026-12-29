@@ -61,7 +61,7 @@ test('photo in, analyze, save, inventory out', async () => {
 
   const parts = await body(call('/parts'));
   expect(parts).toMatchObject([{ name: 'NE555 timer', quantity: 2 }]);
-  const edited = await body(call(`/parts/${parts[0].id}`, { method: 'PUT', body: JSON.stringify({ ...parts[0], quantity: 5 }) }));
+  const edited = await body(call(`/parts/${parts[0].id}`, { method: 'PUT', body: JSON.stringify({ ...parts[0], quantity: 5, was: parts[0] }) }));
   expect(edited.quantity).toBe(5);
   expect(await body(call('/scans'))).toHaveLength(0);
   const again = await call(`/scans/${scan.id}/analyze`, { method: 'POST' });

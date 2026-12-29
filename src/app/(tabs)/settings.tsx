@@ -87,7 +87,7 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
-          {syncConfig && <Button title="Live sync" kind="secondary" onPress={() => router.push('/sync')} />}
+          {syncConfig && <Button title="Sync" kind="secondary" onPress={() => router.push('/sync')} />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

@@ -1,35 +1,31 @@
-// What a person can do on the live sync page, on either app.
-import type { SyncState } from 'tidesync';
+// What a person can do on the sync page, on either app.
+import type { SyncAccount, SyncState } from 'tidesync';
 import { z } from 'zod';
 
-import type { Change, SyncedPart } from './definition';
+import type { Change } from './definition';
+import type { InventorySync, Join } from './inventory';
 
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sign-in') }),
   z.object({ type: z.literal('sign-out') }),
-  z.object({ type: z.literal('add'), name: z.string(), quantity: z.number() }),
-  z.object({ type: z.literal('adjust'), partId: z.string(), by: z.number() }),
-  z.object({ type: z.literal('remove'), partId: z.string() }),
+  z.object({ type: z.literal('join'), how: z.enum(['same', 'add']) }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 
-export type Snapshot = SyncState & { parts: SyncedPart[] };
+export type Snapshot = Omit<SyncState, 'user'> & InventorySync;
 /** What the Mac's server sends its app; `version` goes up with every update. */
 export type SyncView = Snapshot & { version: number };
 
-type Account = { signIn: () => Promise<boolean>; signOut: () => Promise<void>; change: (change: Change) => void };
+type Account = Pick<SyncAccount<Change>, 'signIn' | 'signOut'>;
 
-export async function act(account: Account, action: Action, uuid: () => string) {
+export async function act(account: Account, inventory: { join: (how: Join) => Promise<void> }, action: Action) {
   switch (action.type) {
     case 'sign-in':
       return void (await account.signIn());
     case 'sign-out':
       return account.signOut();
-    case 'add':
-      return account.change({ ...action, id: uuid(), partId: uuid() });
-    case 'adjust':
-    case 'remove':
-      return account.change({ ...action, id: uuid() });
+    case 'join':
+      return inventory.join(action.how);
     default:
       return action satisfies never;
   }

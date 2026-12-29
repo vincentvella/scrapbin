@@ -27,7 +27,7 @@ export function ProjectsSidebar({ ideas, running, newIds, sync, selection, onSel
           selected={selection?.kind === 'brainstorm'}
           onPress={() => onSelect({ kind: 'brainstorm' })}
         />
-        {sync && <NavItem title="Live sync" selected={selection?.kind === 'sync'} onPress={() => onSelect({ kind: 'sync' })} />}
+        {sync && <NavItem title="Sync" selected={selection?.kind === 'sync'} onPress={() => onSelect({ kind: 'sync' })} />}
       </View>
       <View style={styles.heading}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.headingText}>

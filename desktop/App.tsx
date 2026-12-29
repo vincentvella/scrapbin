@@ -105,6 +105,12 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
     refresh().catch(() => {});
   }, [refresh]);
 
+  // Another device changed something.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
+    if (sync?.version) refresh().catch(() => {});
+  }, [sync?.version, refresh]);
+
   // While the server works through a batch of scans or a brainstorm, refresh so each result shows up as it lands.
   const working = scans.some((s) => s.status === 'pending' || s.analyzing) || jobs.some((j) => !j.error);
   useEffect(() => {
@@ -218,6 +224,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
             key={`p${selection.id}`}
             api={api}
             id={selection.id}
+            version={sync?.version ?? 0}
             photoUrl={photoUrl}
             onOpenScan={(id) => select({ kind: 'scan', id })}
             onOpenIdea={(id) => select({ kind: 'idea', id })}

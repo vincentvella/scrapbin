@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { migrate } from '@/lib/db';
+import { SyncInBackground } from '@/sync/phone';
 
 const navTheme = (base: typeof DefaultTheme, c: (typeof Colors)['light' | 'dark']) => ({
   ...base,
@@ -17,11 +18,12 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DARK : LIGHT}>
       <SQLiteProvider databaseName="scrapbin.db" onInit={migrate}>
+        <SyncInBackground />
         <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Inventory' }} />
           <Stack.Screen name="scan/[id]" options={{ title: 'Review scan' }} />
           <Stack.Screen name="part/[id]" options={{ title: 'Part' }} />
-          <Stack.Screen name="sync" options={{ title: 'Live sync' }} />
+          <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
       </SQLiteProvider>
     </ThemeProvider>

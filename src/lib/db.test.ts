@@ -34,10 +34,10 @@ test('saving scans merges matching parts and records history', async () => {
   expect(await listParts(db, 'dip')).toHaveLength(1);
 
   const ic = parts.find((p) => p.category === 'IC')!;
-  await expect(updatePart(db, { ...ic, name: 'Resistor', category: 'resistor', value: '10k', package: 'Axial' })).rejects.toThrow(
+  await expect(updatePart(db, { ...ic, name: 'Resistor', category: 'resistor', value: '10k', package: 'Axial' }, ic)).rejects.toThrow(
     'Another part',
   );
-  await updatePart(db, { ...ic, quantity: 2 });
+  await updatePart(db, { ...ic, quantity: 2 }, ic);
   expect((await getPart(db, ic.id))!.quantity).toBe(2);
 });
 
@@ -93,6 +93,6 @@ test('a chosen drawing is saved with the part, and a later scan never replaces i
   await save('{"item":{"kind":"flux"}}');
   expect(await drawing()).toBe('{"item":{"kind":"knob"}}');
   const part = (await listParts(db, ''))[0]!;
-  await updatePart(db, { ...part, drawing: null });
+  await updatePart(db, { ...part, drawing: null }, part);
   expect(await drawing()).toBeNull();
 });

@@ -113,6 +113,24 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
     const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(parts)`);
     if (!cols.some((c) => c.name === 'drawing')) await db.execAsync(`ALTER TABLE parts ADD COLUMN drawing TEXT`);
   },
+  // 8: live sync's notes: each part as it last was in both places, what's still to send, and whose account it is
+  (db) =>
+    db.execAsync(`
+      CREATE TABLE IF NOT EXISTS part_sync (
+        sync_id TEXT PRIMARY KEY,
+        part_id INTEGER NOT NULL UNIQUE,
+        key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        value TEXT,
+        package TEXT,
+        quantity INTEGER NOT NULL,
+        notes TEXT,
+        drawing TEXT
+      );
+      CREATE TABLE IF NOT EXISTS sync_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, change TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS sync_user (id INTEGER PRIMARY KEY CHECK (id = 1), user TEXT NOT NULL);
+    `),
 ];
 
 /** Recompute keys for one category; parts that now share a key merge (quantities add, scan history moves). */
@@ -148,6 +166,23 @@ export async function migrate(db: SQLiteDatabase) {
 
 const now = () => new Date().toISOString();
 
+const queues = new WeakMap<SQLiteDatabase, Promise<unknown>>();
+/** One at a time: both apps share a connection, so anything else would land in a transaction that's already open. */
+export function exclusive<T>(db: SQLiteDatabase, work: () => Promise<T>): Promise<T> {
+  const mine = (queues.get(db) ?? Promise.resolve()).then(work);
+  queues.set(db, mine.catch(() => {}));
+  return mine;
+}
+const transaction = (db: SQLiteDatabase, work: () => Promise<void>) => exclusive(db, () => db.withTransactionAsync(work));
+
+const watchers = new Set<() => void>();
+/** Hears about every change to the parts, made here or synced from another device. */
+export function watchParts(watcher: () => void) {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+}
+export const partsChanged = () => watchers.forEach((w) => w());
+
 // Parts
 
 export function listParts(db: SQLiteDatabase, search: string) {
@@ -163,20 +198,35 @@ export function listParts(db: SQLiteDatabase, search: string) {
 export const getPart = (db: SQLiteDatabase, id: number) =>
   db.getFirstAsync<Part>('SELECT * FROM parts WHERE id = ?', id);
 
-/** Throws if the edit would make it a duplicate of another part. */
-export async function updatePart(db: SQLiteDatabase, p: Omit<Part, 'created_at' | 'updated_at'>) {
-  try {
-    await db.runAsync(
-      `UPDATE parts SET key=?, name=?, category=?, value=?, package=?, quantity=?, notes=?, drawing=?, updated_at=? WHERE id=?`,
-      partKey(p), p.name, p.category, p.value, p.package, p.quantity, p.notes, p.drawing, now(), p.id,
-    );
-  } catch (e) {
-    if (String(e).includes('UNIQUE')) throw new Error('Another part already has this name, value and package.');
-    throw e;
-  }
+type Edit = Omit<Part, 'created_at' | 'updated_at'>;
+/**
+ * Changes only what the person changed since `was`, the part they started from: another device may have changed the rest meanwhile.
+ * Throws if the edit would make it a duplicate of another part.
+ */
+export async function updatePart(db: SQLiteDatabase, edit: Edit, was: Edit) {
+  await exclusive(db, async () => {
+    const current = await getPart(db, edit.id);
+    if (!current) throw new Error('This part was deleted.');
+    const mine = <K extends keyof Edit>(k: K): Edit[K] => (edit[k] === was[k] ? current[k] : edit[k]);
+    const p = { name: mine('name'), category: mine('category'), value: mine('value'), package: mine('package') };
+    const quantity = Math.max(0, current.quantity + edit.quantity - was.quantity);
+    try {
+      await db.runAsync(
+        `UPDATE parts SET key=?, name=?, category=?, value=?, package=?, quantity=?, notes=?, drawing=?, updated_at=? WHERE id=?`,
+        partKey(p), p.name, p.category, p.value, p.package, quantity, mine('notes'), mine('drawing'), now(), edit.id,
+      );
+    } catch (e) {
+      if (String(e).includes('UNIQUE')) throw new Error('Another part already has this name, value and package.');
+      throw e;
+    }
+  });
+  partsChanged();
 }
 
-export const deletePart = (db: SQLiteDatabase, id: number) => db.runAsync('DELETE FROM parts WHERE id = ?', id);
+export async function deletePart(db: SQLiteDatabase, id: number) {
+  await exclusive(db, () => db.runAsync('DELETE FROM parts WHERE id = ?', id));
+  partsChanged();
+}
 
 export const partScans = (db: SQLiteDatabase, partId: number) =>
   db.getAllAsync<{ scan_id: number; quantity: number; created_at: string; photo_path: string }>(
@@ -212,7 +262,7 @@ export const unsavedScans = (db: SQLiteDatabase) =>
 
 /** Add reviewed items to the inventory in one transaction: matching parts gain quantity, new ones are created. */
 export async function saveScan(db: SQLiteDatabase, scanId: number, items: ReviewItem[]) {
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     // Saving twice (double click, a stale window) would add every count again.
     const scan = await db.getFirstAsync<{ status: ScanStatus }>('SELECT status FROM scans WHERE id = ?', scanId);
     if (scan?.status !== 'analyzed') throw new Error(scan ? 'This scan is already in your inventory.' : 'Scan not found.');
@@ -245,6 +295,7 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
     }
     await db.runAsync(`UPDATE scans SET status='saved' WHERE id=?`, scanId);
   });
+  partsChanged();
 }
 
 // Ideas
@@ -254,7 +305,7 @@ export type SavedIdea = Idea & { id: number; request: string | null; created_at:
 
 export async function saveIdeas(db: SQLiteDatabase, request: string, ideas: Idea[]) {
   const ts = now();
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     for (const idea of ideas) {
       await db.runAsync(`INSERT INTO ideas (request, idea_json, created_at, saved) VALUES (?, ?, ?, 0)`, request.trim() || null, JSON.stringify(idea), ts);
     }
@@ -287,7 +338,7 @@ export async function rateIdea(db: SQLiteDatabase, id: number, liked: boolean, n
   const row = await db.getFirstAsync<{ idea_json: string }>('SELECT idea_json FROM ideas WHERE id = ?', id);
   if (!row) throw new Error('That idea is gone.');
   const idea = JSON.parse(row.idea_json) as Idea;
-  await db.withTransactionAsync(async () => {
+  await transaction(db, async () => {
     await db.runAsync(`INSERT INTO taste (liked, idea, note, created_at) VALUES (?, ?, ?, ?)`, liked ? 1 : 0, `${idea.title}: ${idea.summary}`, note, now());
     if (liked) await db.runAsync('UPDATE ideas SET saved = 1 WHERE id = ?', id);
     else await db.runAsync('DELETE FROM ideas WHERE id = ?', id);

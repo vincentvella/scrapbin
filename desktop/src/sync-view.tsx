@@ -29,7 +29,7 @@ export function useSync(api: Api) {
 export function SyncScreen({ api, view }: { api: Api; view: SyncView | null }) {
   return (
     <ScrollView contentContainerStyle={styles.body}>
-      <ThemedText type="subtitle">Live sync</ThemedText>
+      <ThemedText type="subtitle">Sync</ThemedText>
       <View style={styles.panel}>{view ? <SyncPanel snapshot={view} act={async (body) => void (await api('/sync', { method: 'POST', body }))} /> : <ActivityIndicator />}</View>
     </ScrollView>
   );

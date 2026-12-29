@@ -16,6 +16,8 @@ type ScanRef = { scan_id: number; quantity: number; created_at: string; photo_pa
 type Props = {
   api: Api;
   id: number;
+  /** Changes when another device may have changed the part. */
+  version: number;
   photoUrl: (rel: string) => string;
   onOpenScan: (id: number) => void;
   onOpenIdea: (id: number) => void;
@@ -26,36 +28,37 @@ type Props = {
 const editable = (p: Part) => JSON.stringify([p.name, p.category, p.value, p.package, p.quantity, p.notes]);
 
 /** One inventory part: edit it, see which scans it came from and which ideas need it. */
-export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged, onDone }: Props) {
+export function PartPanel({ api, id, version, photoUrl, onOpenScan, onOpenIdea, onChanged, onDone }: Props) {
   const theme = useTheme();
   const [saved, setSaved] = useState<Part | null>(null);
-  const [part, setPart] = useState<Part | null>(null);
+  // An edit remembers the part it started from, because another device may change it meanwhile.
+  const [edit, setEdit] = useState<{ was: Part; now: Part } | null>(null);
+  const part = edit?.now ?? saved;
+  const setPart = (now: Part) => setEdit({ was: edit?.was ?? saved!, now });
   const [scans, setScans] = useState<ScanRef[]>([]);
   const [ideas, setIdeas] = useState<{ id: number; title: string; quantity: number }[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api<Part>(`/parts/${id}`).then((p) => {
-      setSaved(p);
-      setPart(p);
-    }, () => {});
+    api<Part | null>(`/parts/${id}`).then((p) => (p ? setSaved(p) : onDone()), () => {}); // null once another device deleted it
     api<ScanRef[]>(`/parts/${id}/scans`).then(setScans, () => {});
     api<SavedIdea[]>('/ideas').then(
       (list) => setIdeas(list.filter((i) => i.saved).flatMap((i) => i.uses.filter((u) => u.partId === id).map((u) => ({ id: i.id, title: i.title, quantity: u.quantity })))),
       () => {},
     );
-  }, [api, id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onDone is new on every render
+  }, [api, id, version]);
 
   if (!part || !saved) return null;
-  const dirty = editable(part) !== editable(saved);
+  const dirty = !!edit && editable(edit.now) !== editable(edit.was);
   const detail = [CATEGORY_LABELS[part.category], part.value, part.package].filter(Boolean).join(' · ');
 
   async function save() {
     setSaving(true);
     try {
-      const p = await api<Part>(`/parts/${id}`, { method: 'PUT', body: part });
+      const p = await api<Part>(`/parts/${id}`, { method: 'PUT', body: { ...part, was: edit?.was ?? saved } });
       setSaved(p);
-      setPart(p);
+      setEdit(null);
       onChanged();
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
@@ -105,7 +108,7 @@ export function PartPanel({ api, id, photoUrl, onOpenScan, onOpenIdea, onChanged
           />
         </View>
         <View style={styles.actions}>
-          {dirty && <Button title="Discard" kind="secondary" size="small" onPress={() => setPart(saved)} />}
+          {dirty && <Button title="Discard" kind="secondary" size="small" onPress={() => setEdit(null)} />}
           <Button title={dirty ? 'Save changes' : 'Saved'} size="small" busy={saving} disabled={!dirty} onPress={save} />
         </View>
       </Section>

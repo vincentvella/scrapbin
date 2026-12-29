@@ -11,7 +11,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, Field, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { deletePart, getPart, partScans, updatePart, type Part } from '@/lib/db';
+import { deletePart, getPart, partScans, updatePart, watchParts, type Part } from '@/lib/db';
 import { photoUri } from '@/lib/photos';
 
 type ScanRef = Awaited<ReturnType<typeof partScans>>[number];
@@ -21,16 +21,32 @@ export default function PartScreen() {
   const partId = Number(id);
   const db = useSQLiteContext();
   const theme = useTheme();
-  const [part, setPart] = useState<Part | null>(null);
+  const [saved, setSaved] = useState<Part | null>(null);
+  // An edit remembers the part it started from, because another device may change it meanwhile.
+  const [edit, setEdit] = useState<{ was: Part; now: Part } | null>(null);
+  const part = edit?.now ?? saved;
+  const setPart = (now: Part) => setEdit({ was: edit?.was ?? saved!, now });
+  const [gone, setGone] = useState(false);
   const [scans, setScans] = useState<ScanRef[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    getPart(db, partId).then(setPart);
-    partScans(db, partId).then(setScans);
+    const load = () => {
+      getPart(db, partId).then((p) => (p ? setSaved(p) : setGone(true)));
+      partScans(db, partId).then(setScans);
+    };
+    load();
+    return watchParts(load);
   }, [db, partId]);
 
-  if (!part) return <ThemedView style={styles.flex} />;
+  if (gone || !part)
+    return (
+      <ThemedView style={styles.flex}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
+          {gone && <ThemedText themeColor="textSecondary">This part is no longer in your inventory</ThemedText>}
+        </ScrollView>
+      </ThemedView>
+    );
 
   async function save() {
     if (!part!.name.trim()) {
@@ -39,7 +55,7 @@ export default function PartScreen() {
     }
     setSaving(true);
     try {
-      await updatePart(db, { ...part!, name: part!.name.trim() });
+      if (edit) await updatePart(db, { ...edit.now, name: edit.now.name.trim() }, edit.was);
       router.back();
     } catch (e) {
       Alert.alert('Could not save', e instanceof Error ? e.message : String(e));

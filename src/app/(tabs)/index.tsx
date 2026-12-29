@@ -10,7 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, Field } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { listParts, type Part } from '@/lib/db';
+import { listParts, watchParts, type Part } from '@/lib/db';
 import { formatCount } from '@/lib/parts';
 
 export default function InventoryScreen() {
@@ -20,7 +20,9 @@ export default function InventoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      listParts(db, search).then(setParts);
+      const load = () => void listParts(db, search).then(setParts);
+      load();
+      return watchParts(load);
     }, [db, search]),
   );
 

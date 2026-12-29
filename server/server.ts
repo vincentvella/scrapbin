@@ -28,7 +28,7 @@ const MODEL = 'claude-code';
 mkdirSync(join(DATA, 'scans'), { recursive: true });
 const sql = openDb(join(DATA, 'scrapbin.db'));
 await db.migrate(sql);
-const sync = await macSync(DATA);
+const sync = await macSync(DATA, sql);
 
 const abs = (rel: string) => join(DATA, rel);
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -210,7 +210,7 @@ const server = Bun.serve({
         case 'POST /sync': {
           if (!sync) return fail('Sync is not set up.', 404);
           const action = actionSchema.safeParse(await req.json());
-          if (!action.success) return fail('Give the part a name and a whole number.');
+          if (!action.success) return fail('Unknown sync action.');
           await sync.act(action.data);
           return json(sync.view());
         }
@@ -224,8 +224,11 @@ const server = Bun.serve({
           const b = (await req.json()) as Record<string, unknown>;
           const name = str(b.name);
           if (!name) return fail('A part needs a name.');
+          const edit = (p: Record<string, unknown>, called: string) => ({ id, name: called, category: category(p.category), value: str(p.value), package: str(p.package), quantity: qty(p.quantity), notes: str(p.notes), drawing: str(p.drawing) });
+          const was = b.was as Record<string, unknown> | undefined;
+          if (!was) return fail('Send the part as it was before the edit.');
           try {
-            await db.updatePart(sql, { id, name, category: category(b.category), value: str(b.value), package: str(b.package), quantity: qty(b.quantity), notes: str(b.notes), drawing: str(b.drawing) });
+            await db.updatePart(sql, edit(b, name), edit(was, str(was.name) ?? ''));
           } catch (e) {
             return fail(e instanceof Error ? e.message : String(e), 409);
           }
