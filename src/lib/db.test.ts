@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { openDb } from '../../server/sqlite';
-import { createScan, getPart, listParts, migrate, partScans, saveScan, setScanAnalyzed, unsavedScans, updatePart } from './db';
+import { createScan, deletePart, getPart, listIdeas, listParts, migrate, partScans, saveIdeas, saveScan, setScanAnalyzed, unsavedScans, updatePart } from './db';
 
 const memoryDb = () => openDb(':memory:');
 const analyzedScan = async (db: ReturnType<typeof memoryDb>, photo: string) => {
@@ -95,4 +95,17 @@ test('a chosen drawing is saved with the part, and a later scan never replaces i
   const part = (await listParts(db, ''))[0]!;
   await updatePart(db, { ...part, drawing: null }, part);
   expect(await drawing()).toBeNull();
+});
+
+test("an idea never takes up a new part that got a deleted one's number", async () => {
+  const db = memoryDb();
+  await migrate(db);
+  await saveScan(db, await analyzedScan(db, 'scans/1.jpg'), [{ name: 'Fan', category: 'other', value: null, package: null, quantity: 1 }, resistor]);
+  const [fan, old] = [(await listParts(db, 'Fan'))[0], (await listParts(db, 'Resistor'))[0]];
+  const uses = [{ partId: fan.id, quantity: 1, role: 'cooling' }, { partId: old.id, quantity: 2, role: 'pull-up' }];
+  await saveIdeas(db, '', [{ title: 'Lamp', summary: '', difficulty: 'easy', hours: 1, uses, missing: [], steps: [] }]);
+  await deletePart(db, old.id);
+  await saveScan(db, await analyzedScan(db, 'scans/2.jpg'), [{ name: 'Buzzer', category: 'other', value: null, package: null, quantity: 1 }]);
+  expect((await listParts(db, 'Buzzer'))[0].id).toBe(old.id); // the number is used again
+  expect((await listIdeas(db))[0].uses).toEqual([uses[0], { ...uses[1], partId: 0 }]);
 });
