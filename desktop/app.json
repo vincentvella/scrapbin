@@ -26,6 +26,10 @@
   "basalt": {
     "desktops": [
       "macos"
-    ]
+    ],
+    "resources": {
+      "server": "build/server"
+    },
+    "entitlements": "entitlements.plist"
   }
 }

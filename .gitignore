@@ -44,3 +44,6 @@ example
 
 # local cloud
 .wrangler/
+
+# left behind by bun build --compile
+*.bun-build

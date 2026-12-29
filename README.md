@@ -20,7 +20,7 @@ Claude Code login. It starts a small local server (`server/`, bun) that keeps th
 `~/Library/Application Support/Scrapbin` and runs `claude -p` with read-only access to the photo being scanned.
 Add photos with **Add photos…** or by dropping them on the window. **Project ideas** brainstorms builds from your inventory (parts you own, at most three cheap extras, build steps) and keeps the ones you don't delete. **Build guide** on an idea lays its circuit out on a breadboard or perfboard and draws every step.
 
-Needs bun and Claude Code (`claude`) on your PATH.
+Needs Claude Code. To run it from source you also need bun:
 
 ```sh
 cd desktop
@@ -28,7 +28,9 @@ bun install
 bun run macos   # first build compiles React Native and Hermes from source (several minutes)
 ```
 
-The Mac and phone inventories are separate unless live sync is set up; see “Live sync” in AGENTS.md. It hasn't run against real accounts yet.
+`bun run package` there makes a standalone `Scrapbin.app` for your Applications folder; see “Packaging the Mac app” in AGENTS.md.
+
+The Mac and phone inventories are separate unless live sync is set up; see “Live sync” in AGENTS.md.
 
 ## Develop
 

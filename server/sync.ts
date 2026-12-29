@@ -1,6 +1,6 @@
 // Live sync for the Mac app. It runs here, not in the app, because this process already owns the data and keeps running.
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { openSync } from 'tidesync/bun';
 
 import { watchData } from '../src/lib/db';
@@ -8,6 +8,9 @@ import { act, type Action, type SyncView } from '../src/sync/actions';
 import { syncConfig } from '../src/sync/config';
 import { definition } from '../src/sync/definition';
 import { syncInventory } from '../src/sync/inventory';
+
+// Compiled into the packaged Mac app, this file has no folder of its own; the migrations sit beside the program.
+const MIGRATIONS = import.meta.dir.startsWith('/$bunfs') ? join(dirname(process.execPath), 'migrations') : join(import.meta.dir, '../src/sync/migrations');
 
 const WAIT_MS = 25_000;
 
@@ -18,7 +21,7 @@ export async function macSync(data: string, db: SQLiteDatabase) {
     definition,
     config: syncConfig,
     database: join(data, 'sync.db'),
-    migrationsFolder: join(import.meta.dir, '../src/sync/migrations'),
+    migrationsFolder: MIGRATIONS,
     service: 'com.vellapps.scrapbin.sync',
   });
   let version = 1;

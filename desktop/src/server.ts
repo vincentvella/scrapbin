@@ -1,3 +1,4 @@
+import { resourcePath } from 'basalt-core';
 import { addExitListener, addOutputListener, kill, spawn } from 'basalt-subprocess';
 import { useEffect, useState } from 'react';
 
@@ -8,6 +9,9 @@ export type ServerState =
   | { status: 'starting' }
   | { status: 'ready'; api: Api; photoUrl: (rel: string) => string }
   | { status: 'failed'; error: string };
+
+// The packaged app carries the server as one program; development runs it from the code folder.
+const COMMAND = __DEV__ ? `"bun" "${SERVER}"` : `"${resourcePath()}/server/scrapbin-server"`;
 
 // shortcut: Math.random token; it only keeps other local processes and web pages out of a 127.0.0.1 server.
 const newToken = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
@@ -31,9 +35,9 @@ export function useServer(): ServerState {
       stderr = '';
       pid = null;
       startedAt = Date.now();
-      spawn({ command: `"bun" "${SERVER}"`, env: { SCRAPBIN_TOKEN: token } })
+      spawn({ command: COMMAND, env: { SCRAPBIN_TOKEN: token } })
         .then((p) => (stopped ? kill(p) : (pid = p)))
-        .catch((e) => setState({ status: 'failed', error: `Could not start bun: ${e?.message ?? e}` }));
+        .catch((e) => setState({ status: 'failed', error: `Could not start the Scrapbin server: ${e?.message ?? e}` }));
     }
 
     const output = addOutputListener((e) => {

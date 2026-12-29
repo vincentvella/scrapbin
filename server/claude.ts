@@ -1,10 +1,13 @@
 // Structured `claude -p` calls on the user's Claude Code login (no API key).
+import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 
 import { IDEAS_SCHEMA, IDEAS_SYSTEM } from '../src/lib/ideas';
 import { SCHEMA, SYSTEM, settleDrawings } from '../src/lib/vision';
 
-const CLAUDE = process.env.SCRAPBIN_CLAUDE ?? 'claude'; // overridable so tests can use a fake
+// An app opened from Finder doesn't get the PATH a terminal has, so look where Claude Code installs itself too.
+const PATH = `${process.env.PATH}:${homedir()}/.local/bin:/opt/homebrew/bin:/usr/local/bin`;
+const findClaude = () => process.env.SCRAPBIN_CLAUDE ?? Bun.which('claude', { PATH }); // overridable so tests can use a fake
 const TIMEOUT_MS = 300_000;
 
 type Run = { prompt: string; system: string; schema: object; readDir?: string };
@@ -14,9 +17,11 @@ export async function runClaude({ prompt, system, schema, readDir }: Run): Promi
   const tools = readDir
     ? ['--tools', 'Read', '--allowedTools', `Read(${readDir}/**)`] // only the Read tool, only inside this folder
     : ['--tools', ''];
+  const claude = findClaude();
+  if (!claude) throw new Error('Claude Code is not installed on this Mac.');
   const proc = Bun.spawn(
     [
-      CLAUDE, '-p', prompt,
+      claude, '-p', prompt,
       '--system-prompt', system,
       '--json-schema', JSON.stringify(schema),
       '--output-format', 'json',
@@ -35,7 +40,7 @@ export async function runClaude({ prompt, system, schema, readDir }: Run): Promi
     res = JSON.parse(out);
   } catch {
     const why = (err || out).trim().split('\n').pop() || `exit code ${code}`;
-    throw new Error(code === 127 ? 'Claude Code is not installed (no `claude` on PATH).' : `Claude Code failed: ${why}`);
+    throw new Error(`Claude Code failed: ${why}`);
   }
   if (res.is_error || res.structured_output == null) {
     throw new Error(`Claude Code failed: ${typeof res.result === 'string' ? res.result : 'no structured output'}`);

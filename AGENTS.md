@@ -50,6 +50,15 @@ Every picture of a part, board, device or build step is drawn by [`soldermate`](
 
 A scan chooses each part's drawing from soldermate's own catalogue (`choicePrompt`), and the choice is saved with the part, so a new kind in soldermate can be chosen as soon as it is updated here. `src/lib/drawing.ts` reads that choice, drops it when an edit contradicts it, and guesses from the wording for parts that have none (typed by hand, or scanned before this). Don't add wording rules there for new kinds.
 
+## Packaging the Mac app
+
+`bun run package` in `desktop/` makes `desktop/build/release/Scrapbin.app`, which needs neither this folder nor Bun. The first run compiles Basalt's engine and is slow. `desktop/package.sh` says how to sign and notarize it for other Macs.
+
+- The server is compiled into one program at `Contents/Resources/server`, with the sync migrations beside it. A file the server reads at run time must be copied there too.
+- Identifying parts, ideas and guides still need Claude Code installed on that Mac.
+- It uses the same data folder as a development copy, so quit one before opening the other, or set `SCRAPBIN_DATA`.
+- It doesn't update itself: package a new one and replace the old.
+
 ## Live sync
 
 Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. Checked by hand on 2026-12-28 with a Clerk development instance and the deployed Worker (`scrapbin-cloud`, from `bunx wrangler deploy -c cloud/wrangler.jsonc`), on a Mac and an iOS simulator. Not yet on a physical phone, on Android or with a Clerk production instance.
