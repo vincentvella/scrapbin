@@ -39,7 +39,7 @@ export function PartFields({ part, onChange, labeled }: Props) {
         {labeled ? (
           <View style={styles.wrapChips}>{chips}</View>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
             {chips}
           </ScrollView>
         )}

@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { CHOICE_SCHEMA, choicePrompt, readChoice } from 'soldermate';
 
+import { IDEAS_SCHEMA, IDEAS_SYSTEM } from './ideas';
 import { CATEGORIES, CONFIDENCES, parseDetectedParts } from './parts';
 
 const nullableString = { anyOf: [{ type: 'string' }, { type: 'null' }] };
@@ -67,35 +68,52 @@ export function settleDrawings(raw: string): string {
   return JSON.stringify({ ...reply, parts: reply.parts.map((p: object | null) => p && { ...p, drawing: settle((p as { drawing?: unknown }).drawing) }) });
 }
 
-export async function analyzePhoto(apiKey: string, model: string, jpegBase64: string, signal?: AbortSignal) {
-  const client = new Anthropic({ apiKey });
-  const res = await client.beta.messages.create(
-    {
-    model,
-    max_tokens: 16000,
-    // Haiku has no server-side refusal fallback; on Opus a policy decline reruns on another model.
-    ...(model.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    system: SYSTEM,
-    messages: [
+type Ask = { system: string; schema: Record<string, unknown>; effort: 'low' | 'medium'; content: string | Anthropic.Beta.BetaContentBlockParam[]; signal?: AbortSignal };
+
+/** One request on the person's own API key, answered as JSON text. Streamed, because iOS drops a connection that stays silent for a minute. */
+async function ask(apiKey: string, model: string, { system, schema, effort, content, signal }: Ask) {
+  // The address is only ever set to test against a stand-in.
+  const client = new Anthropic({ apiKey, baseURL: process.env.EXPO_PUBLIC_ANTHROPIC_URL });
+  const res = await client.beta.messages
+    .stream(
       {
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegBase64 } },
-          { type: 'text', text: 'List the electronic parts in this photo.' },
-        ],
+        model,
+        max_tokens: 16000,
+        // Haiku has no server-side refusal fallback; on Opus a policy decline reruns on another model.
+        ...(model.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
+        output_config: { effort, format: { type: 'json_schema', schema } },
+        system,
+        messages: [{ role: 'user', content }],
       },
-    ],
-    },
-    { signal },
+      { signal },
+    )
+    .finalMessage();
+  if (res.stop_reason === 'refusal') throw new Error('The model declined to answer.');
+  if (res.stop_reason === 'max_tokens') throw new Error('The reply was cut off. Try again with fewer parts.');
+  return res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+}
+
+export async function analyzePhoto(apiKey: string, model: string, jpegBase64: string, signal?: AbortSignal) {
+  const raw = settleDrawings(
+    await ask(apiKey, model, {
+      system: SYSTEM,
+      schema: SCHEMA,
+      effort: 'low',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegBase64 } },
+        { type: 'text', text: 'List the electronic parts in this photo.' },
+      ],
+      signal,
+    }),
   );
-  if (res.stop_reason === 'refusal') throw new Error('The model declined to analyze this photo.');
-  if (res.stop_reason === 'max_tokens') throw new Error('The reply was cut off. Try a photo with fewer parts.');
-  const raw = settleDrawings(res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''));
   return { raw, parts: parseDetectedParts(raw) };
 }
 
-/** Readable message for the scan screen. */
+/** The JSON text of `{ideas: [...]}`, for `parseIdeas`. */
+export const brainstorm = (apiKey: string, model: string, prompt: string, signal?: AbortSignal) =>
+  ask(apiKey, model, { system: IDEAS_SYSTEM, schema: IDEAS_SCHEMA, effort: 'medium', content: prompt, signal });
+
+/** Readable message for a failed request. */
 export function describeError(e: unknown) {
   if (e instanceof Anthropic.AuthenticationError) return 'The API key was rejected. Check it in Settings.';
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the API. Wait a moment and retry.';

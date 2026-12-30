@@ -17,7 +17,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { getScan, listParts, saveScan, setScanAnalyzed, setScanFailed, type Part, type ReviewItem, type Scan } from '@/lib/db';
 import { CONFIDENCE_NOTE, parseDetectedParts, saveSummary, type Confidence } from '@/lib/parts';
 import { photoBase64, photoUri } from '@/lib/photos';
-import { getApiKey, getModel } from '@/lib/settings';
+import { allowAnthropic, getApiKey, getModel } from '@/lib/settings';
 import { analyzePhoto, describeError } from '@/lib/vision';
 
 type Row = ReviewItem & { rowId: number; expanded: boolean };
@@ -51,6 +51,7 @@ export default function ReviewScreen() {
       try {
         const key = await getApiKey();
         if (!key) throw new Error('No API key. Add one in Settings.');
+        if (!(await allowAnthropic())) throw new Error('Not sent. Scrapbin needs your permission to send this photo to Anthropic.');
         const model = await getModel();
         const { raw } = await analyzePhoto(key, model, await photoBase64(s.photo_path), ctrl.signal);
         await setScanAnalyzed(db, s.id, model, raw);

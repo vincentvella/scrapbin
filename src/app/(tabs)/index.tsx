@@ -32,7 +32,10 @@ export default function InventoryScreen() {
     <ThemedView style={styles.flex}>
       <SafeAreaView edges={['top']} style={styles.flex}>
         <View style={styles.header}>
-          <ThemedText type="subtitle">Inventory</ThemedText>
+          <View style={styles.title}>
+            <ThemedText type="subtitle">Inventory</ThemedText>
+            <Button title="Add part" kind="secondary" size="small" onPress={() => router.push('/part/new')} />
+          </View>
           {parts && parts.length > 0 && (
             <ThemedText type="small" themeColor="textSecondary">
               {parts.length} {parts.length === 1 ? 'kind' : 'kinds'} · {formatCount(total)} {total === 1 ? 'part' : 'parts'}
@@ -48,7 +51,7 @@ export default function InventoryScreen() {
           ListEmptyComponent={
             parts && !search ? (
               <View style={styles.empty}>
-                <ThemedText themeColor="textSecondary">No parts yet. Scan a photo of your parts to start.</ThemedText>
+                <ThemedText themeColor="textSecondary">No parts yet. Scan a photo of your parts, or add them by hand.</ThemedText>
                 <Button title="Scan parts" onPress={() => router.navigate('/scan')} />
               </View>
             ) : parts ? (
@@ -88,6 +91,7 @@ function PartRow({ part }: { part: Part }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { paddingHorizontal: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.two },
+  title: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   list: { paddingHorizontal: Spacing.three, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.four },
   row: { flexDirection: 'row', alignItems: 'center', padding: Spacing.three, borderRadius: 12, gap: Spacing.three },
   qty: { minWidth: 40, textAlign: 'right', fontSize: 20, fontWeight: 500, fontVariant: ['tabular-nums'] },

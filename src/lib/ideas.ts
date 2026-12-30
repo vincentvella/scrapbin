@@ -83,6 +83,15 @@ export const tasteText = (taste: { liked: boolean | null; idea: string | null; n
     })
     .join('\n');
 
+/** How every request about ideas starts: the parts, then the person's taste. */
+export const inventoryPrompt = (inventory: string, taste: string) =>
+  `My parts inventory, one part per line (#id | name | category | value | package | quantity):\n${inventory}${
+    taste ? `\n\nWhat I've told you about my taste, newest first. Follow it, and don't repeat ideas I liked or didn't:\n${taste}` : ''
+  }`;
+
+export const brainstormPrompt = (inventory: string, request: string, taste: string) =>
+  `${inventoryPrompt(inventory, taste)}\n\n${request.trim() ? `What I'd like to build: ${request.trim()}` : 'Suggest a varied set of projects.'}`;
+
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const int = (v: unknown, min: number) => Math.max(min, Math.round(Number(v) || 0));
 
