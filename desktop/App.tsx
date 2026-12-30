@@ -134,6 +134,11 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
     }
   }, [refresh]);
 
+  const screen = selection?.kind ?? 'overview';
+  useEffect(() => {
+    api('/usage', { method: 'POST', body: { screen } }).catch(() => {});
+  }, [api, screen]);
+
   const inventory = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const savedIdeas = useMemo(() => ideas.filter((i) => i.saved), [ideas]);
   const openIdea = selection?.kind === 'idea' ? ideas.find((i) => i.id === selection.id) ?? null : null;

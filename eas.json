@@ -16,6 +16,9 @@
     "simulator": {
       "extends": "production",
       "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_POSTHOG_KEY": ""
+      },
       "ios": {
         "simulator": true
       }

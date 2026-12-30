@@ -7,7 +7,9 @@ import { AccountPanel } from '@/components/account-panel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Chip, Field } from '@/components/ui';
+import { UsagePanel } from '@/components/usage-panel';
 import { BottomTabInset, Spacing } from '@/constants/theme';
+import { analytics } from '@/lib/phone-analytics';
 import { getApiKey, getModel, MODELS, setApiKey, setModel } from '@/lib/settings';
 import { clerkKey, syncConfig } from '@/sync/config';
 import { usePhoneSync } from '@/sync/phone';
@@ -16,6 +18,7 @@ export default function SettingsScreen() {
   const [saved, setSaved] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [model, setModelState] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(() => analytics?.isOn() ?? false);
 
   useFocusEffect(
     useCallback(() => {
@@ -90,6 +93,16 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
+
+          {analytics && (
+            <UsagePanel
+              on={sharing}
+              onChange={(on) => {
+                analytics?.setOn(on);
+                setSharing(on);
+              }}
+            />
+          )}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

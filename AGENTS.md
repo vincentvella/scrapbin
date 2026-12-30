@@ -63,6 +63,15 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 `site/` is scrapbin.app: a home page, `/privacy` and `/support`. `bun run site` (`scripts/build-site.ts`) builds it into `site/dist`, with every picture drawn by soldermate. When the app starts sending, storing or deleting something differently, change `site/privacy.html` and its date too.
 
+## Anonymous usage counts
+
+`src/lib/analytics.ts` sends events to PostHog under a random ID. The phone calls it directly (`src/lib/phone-analytics.ts`); the Mac app goes through the server (`server/analytics.ts`, `/usage`). It uses PostHog's HTTP API, not its library, so it runs in Basalt and sends only what we list.
+
+- One PostHog project is shared by all our apps, so every event carries `app: 'scrapbin'`. Filter by it.
+- Every event is listed in `Events`. Never send part names, notes, ids, photos or typed text, and never connect it to the account. When what's sent changes, change `site/privacy.html` and the App Store privacy answers too.
+- It's off, with the setting hidden, unless `EXPO_PUBLIC_POSTHOG_KEY` is set. Set it only for release builds, in `eas.json`'s production profile, so development isn't counted. `EXPO_PUBLIC_POSTHOG_HOST` is only for EU cloud or a local stand-in.
+- The policy says IP addresses aren't kept, so "Discard client IP data" must stay on in the PostHog project.
+
 ## Accounts and live sync
 
 Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the variables below are set. People see it as their **account**: the Account section in the phone's Settings, and Account in the Mac's sidebar. Say "sync" only in code. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. Checked by hand on 2026-12-28 with a Clerk development instance and the deployed Worker (`scrapbin-cloud`, from `bunx wrangler deploy -c cloud/wrangler.jsonc`), on a Mac and an iOS simulator, and on 2026-12-29 between the packaged Mac app and a physical iPhone (TestFlight). Since then it has moved to a Clerk production instance (`clerk.scrapbin.vellapps.com`, sign-in by emailed code) and `sync.scrapbin.vellapps.com`; the addresses are in `eas.json` and `cloud/wrangler.jsonc`. Checked there on 2026-12-29, both ways, between the packaged Mac app and a physical iPhone (TestFlight build 2). Not yet on Android.
