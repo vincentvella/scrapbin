@@ -19,6 +19,7 @@ async function open(db: SQLiteDatabase) {
   const inventory = syncInventory(db, account, randomUUID, changed);
   return {
     act: (action: Action) => act(account, inventory, action),
+    signInWith: account.signInWith,
     snapshot: (): Snapshot => ({ ...account.state(), ...inventory.state() }),
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -36,7 +37,7 @@ const phoneSync = (db: SQLiteDatabase) => (opened ??= open(db).catch((e) => ((op
 export function SyncInBackground() {
   const db = useSQLiteContext();
   useEffect(() => {
-    phoneSync(db).catch(() => {}); // the sync page says what went wrong
+    phoneSync(db).catch(() => {}); // Settings says what went wrong
   }, [db]);
   return null;
 }
@@ -64,5 +65,11 @@ export function usePhoneSync() {
       stop();
     };
   }, [db]);
-  return { snapshot, error, act: async (action: Action) => sync?.act(action) };
+  return {
+    snapshot,
+    error,
+    act: async (action: Action) => sync?.act(action),
+    /** Takes the token from Clerk's sign-in, once. */
+    signInWith: async (token: string) => (await phoneSync(db))?.signInWith(token),
+  };
 }

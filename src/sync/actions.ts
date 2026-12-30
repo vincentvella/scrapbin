@@ -1,4 +1,4 @@
-// What a person can do on the sync page, on either app.
+// What a person can do with their account, on either app.
 import type { SyncAccount, SyncState } from 'tidesync';
 import { z } from 'zod';
 
@@ -8,6 +8,7 @@ import type { InventorySync, Join } from './inventory';
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sign-in') }),
   z.object({ type: z.literal('sign-out') }),
+  z.object({ type: z.literal('delete-account') }),
   z.object({ type: z.literal('join'), how: z.enum(['same', 'add']) }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
@@ -16,7 +17,7 @@ export type Snapshot = Omit<SyncState, 'user'> & InventorySync;
 /** What the Mac's server sends its app; `version` goes up with every update. */
 export type SyncView = Snapshot & { version: number };
 
-type Account = Pick<SyncAccount<Change>, 'signIn' | 'signOut'>;
+type Account = Pick<SyncAccount<Change>, 'signIn' | 'signOut' | 'deleteAccount'>;
 
 export async function act(account: Account, inventory: { join: (how: Join) => Promise<void> }, action: Action) {
   switch (action.type) {
@@ -24,6 +25,8 @@ export async function act(account: Account, inventory: { join: (how: Join) => Pr
       return void (await account.signIn());
     case 'sign-out':
       return account.signOut();
+    case 'delete-account':
+      return account.deleteAccount();
     case 'join':
       return inventory.join(action.how);
     default:

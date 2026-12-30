@@ -12,7 +12,7 @@ import { PartDrawing } from './part-drawing';
 export type QueuedScan = Scan & { analyzing?: boolean };
 export type Selection =
   | { kind: 'part' | 'scan' | 'idea'; id: number }
-  | { kind: 'brainstorm' } | { kind: 'sync' }
+  | { kind: 'brainstorm' } | { kind: 'account' }
   | null;
 
 const SCAN_LABEL = { pending: 'Queued', analyzed: 'Ready to review', failed: 'Failed', saved: 'Saved' } as const;

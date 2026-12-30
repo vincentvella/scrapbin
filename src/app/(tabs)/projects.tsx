@@ -51,8 +51,8 @@ export default function ProjectsScreen() {
           ListEmptyComponent={
             ideas ? (
               <View style={styles.empty}>
-                <ThemedText themeColor="textSecondary">No projects yet. Ideas you keep in the Mac app show up here once both are signed in to sync.</ThemedText>
-                <Button title="Open sync" kind="secondary" onPress={() => router.push('/sync')} />
+                <ThemedText themeColor="textSecondary">No projects yet. Ideas you keep in the Mac app show up here once you sign in on both.</ThemedText>
+                <Button title="Open Settings to sign in" kind="secondary" onPress={() => router.navigate('/settings')} />
               </View>
             ) : undefined
           }

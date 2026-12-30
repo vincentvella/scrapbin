@@ -1,14 +1,16 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccountPanel } from '@/components/account-panel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Chip, Field } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { getApiKey, getModel, MODELS, setApiKey, setModel } from '@/lib/settings';
-import { syncConfig } from '@/sync/config';
+import { clerkKey, syncConfig } from '@/sync/config';
+import { usePhoneSync } from '@/sync/phone';
 
 export default function SettingsScreen() {
   const [saved, setSaved] = useState<string | null>(null);
@@ -48,6 +50,7 @@ export default function SettingsScreen() {
       <SafeAreaView edges={['top']} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           <ThemedText type="subtitle">Settings</ThemedText>
+          {syncConfig && <Account />}
 
           <View style={styles.gap}>
             <ThemedText type="smallBold">Anthropic API key</ThemedText>
@@ -87,10 +90,25 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
-          {syncConfig && <Button title="Sync" kind="secondary" onPress={() => router.push('/sync')} />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
+  );
+}
+
+function Account() {
+  const { snapshot, error, act } = usePhoneSync();
+  return (
+    <View style={styles.gap}>
+      <ThemedText type="smallBold">Account</ThemedText>
+      {error ? (
+        <ThemedText>Your account could not be opened: {error}</ThemedText>
+      ) : snapshot ? (
+        <AccountPanel snapshot={snapshot} act={act} openSignIn={clerkKey ? () => router.push('/sign-in') : undefined} />
+      ) : (
+        <ActivityIndicator />
+      )}
+    </View>
   );
 }
 

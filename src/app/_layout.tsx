@@ -25,7 +25,7 @@ export default function RootLayout() {
           <Stack.Screen name="part/[id]" options={{ title: 'Part' }} />
           <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
           <Stack.Screen name="guide/[id]" options={{ title: 'Build guide' }} />
-          <Stack.Screen name="sync" options={{ title: 'Sync' }} />
+          <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
         </Stack>
       </SQLiteProvider>
     </ThemeProvider>

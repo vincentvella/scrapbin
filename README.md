@@ -11,7 +11,7 @@ Open source (MIT). Mobile (iOS/Android, Expo) and desktop (via [Basalt](https://
 3. Parts go into your inventory, stored on your device in SQLite.
 4. Ask for project ideas built from the inventory.
 
-Your data stays on the device, and you bring your own model API key. An account is optional: it keeps parts and projects the same on your iPhone and Mac through a small server (`cloud/`). Photos are never synced. See the [privacy policy](https://scrapbin.app/privacy).
+Your data stays on the device, and you bring your own model API key. An account is optional: it keeps parts and projects the same on your iPhone and Mac through a small server (`cloud/`). Photos are never copied there. See the [privacy policy](https://scrapbin.app/privacy).
 
 ## Mac app
 
@@ -30,7 +30,7 @@ bun run macos   # first build compiles React Native and Hermes from source (seve
 
 `bun run package` there makes a standalone `Scrapbin.app` for your Applications folder; see “Packaging the Mac app” in AGENTS.md.
 
-The Mac and phone inventories are separate unless live sync is set up; see “Live sync” in AGENTS.md.
+The Mac and phone inventories are separate until you sign in on both; see “Accounts and live sync” in AGENTS.md.
 
 ## Develop
 

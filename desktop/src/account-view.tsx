@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
-import { SyncPanel } from '@/components/sync-panel';
+import { AccountPanel } from '@/components/account-panel';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import type { SyncView } from '@/sync/actions';
@@ -26,11 +26,11 @@ export function useSync(api: Api) {
   return view;
 }
 
-export function SyncScreen({ api, view }: { api: Api; view: SyncView | null }) {
+export function AccountScreen({ api, view }: { api: Api; view: SyncView | null }) {
   return (
     <ScrollView contentContainerStyle={styles.body}>
-      <ThemedText type="subtitle">Sync</ThemedText>
-      <View style={styles.panel}>{view ? <SyncPanel snapshot={view} act={async (body) => void (await api('/sync', { method: 'POST', body }))} /> : <ActivityIndicator />}</View>
+      <ThemedText type="subtitle">Account</ThemedText>
+      <View style={styles.panel}>{view ? <AccountPanel snapshot={view} act={async (body) => void (await api('/sync', { method: 'POST', body }))} /> : <ActivityIndicator />}</View>
     </ScrollView>
   );
 }
