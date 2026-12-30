@@ -35,8 +35,8 @@ export async function macSync(data: string, db: SQLiteDatabase) {
   watchData(changed); // so the app's lists follow what other devices do
   const inventory = syncInventory(db, account, () => crypto.randomUUID(), changed);
   const view = (): SyncView => {
-    const { signedIn, status, waiting } = account.state();
-    return { version, signedIn, status, waiting, ...inventory.state() };
+    const { signedIn, email, status, waiting } = account.state();
+    return { version, signedIn, email, status, waiting, ...inventory.state() };
   };
   return {
     act: (action: Action) => act(account, inventory, action),

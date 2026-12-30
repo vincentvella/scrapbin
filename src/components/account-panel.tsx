@@ -24,7 +24,7 @@ type Props = {
 
 /** The account: sign in, see how it's going, sign out, delete it. */
 export function AccountPanel({ snapshot, act, openSignIn }: Props) {
-  const { signedIn, status, waiting, inBoth, error } = snapshot;
+  const { signedIn, email, status, waiting, inBoth, error } = snapshot;
   const [busy, setBusy] = useState<Action['type'] | null>(null);
   const run = async (action: Action, title = 'That did not work', advice?: string) => {
     setBusy(action.type);
@@ -39,7 +39,7 @@ export function AccountPanel({ snapshot, act, openSignIn }: Props) {
     ]);
 
   const deleteAccount = () =>
-    Alert.alert('Delete your account?', 'This erases your account and the copy of your parts and projects saved to it, and signs out your other devices. What’s on each device stays there. It cannot be undone.', [
+    Alert.alert('Delete your account?', `${email ? `You’re signed in as ${email}.` : 'Scrapbin could not check which email address this account uses.'} This erases your account and the copy of your parts and projects saved to it, and signs out your other devices. What’s on each device stays there. It cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete account',
@@ -56,6 +56,7 @@ export function AccountPanel({ snapshot, act, openSignIn }: Props) {
           ? 'Your parts, counts, saved projects and build guides are the same on every device you sign in on. Photos and unfinished scans stay on this device.'
           : 'Sign in to keep your parts, counts, saved projects and build guides the same on your iPhone and Mac. Scrapbin works without an account too.'}
       </ThemedText>
+      {signedIn && email && <ThemedText>Signed in as {email}</ThemedText>}
       {signedIn && (
         <ThemedText accessibilityLabel={`Account status ${inBoth ? 'waiting for you' : status}`} accessibilityLiveRegion="polite" type="smallBold">
           {inBoth ? 'Waiting for your answer' : STATUS[status]}

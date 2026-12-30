@@ -37,7 +37,7 @@ function cloud() {
       const listeners = new Set<() => void>();
       const changed = () => listeners.forEach((l) => l());
       const it = {
-        state: () => ({ signedIn: !!who, user: who, status: online ? ('live' as const) : ('offline' as const), waiting: pending.length }),
+        state: () => ({ signedIn: !!who, user: who, email: null, status: online ? ('live' as const) : ('offline' as const), waiting: pending.length }),
         read<T>(query: (db: SyncDb) => T): T {
           let result!: T;
           try {

@@ -1,4 +1,4 @@
-import { deleteClerkUser, syncObject, syncRequest } from 'tidesync/cloudflare';
+import { clerkEmail, deleteClerkUser, syncObject, syncRequest } from 'tidesync/cloudflare';
 
 import { definition } from '../src/sync/definition';
 import migrations from '../src/sync/migrations.gen';
@@ -23,6 +23,7 @@ export default {
           accounts: env.INVENTORY,
           loginSecret: env.LOGIN_SECRET,
           deleteUser: (user) => deleteClerkUser(user, env.CLERK_SECRET_KEY, env.CLERK_API),
+          emailOf: (user) => clerkEmail(user, env.CLERK_SECRET_KEY, env.CLERK_API),
         })
       : new Response('Not found', { status: 404 }),
 } satisfies ExportedHandler<Env>;
