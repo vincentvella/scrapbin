@@ -67,13 +67,14 @@ Answer no to everything. There is no web browsing, chat between people, or share
 
 No account is needed. An account only keeps a person's own devices the same.
 
-Scanning and project ideas use the person's own Anthropic API key, billed by Anthropic. Scrapbin sells nothing. Here is a key for your review: [VINCE: PASTE A NEW KEY WITH A LOW SPENDING LIMIT, IN APP STORE CONNECT ONLY]
+Without an Anthropic API key, you can add, edit, search and delete parts: tap Add part in Inventory.
 
+Scanning and project ideas use the person's own Anthropic API key, billed to them by Anthropic. Scrapbin sells nothing and has no key of its own. We haven't included one because a key is a private credential tied to a billing account.
+
+To try those features with your own key:
 1. Open Settings, paste the key under "Anthropic API key" and tap Save key.
 2. Open Scan and photograph some electronic parts, or choose a photo. Scrapbin asks for permission before it sends anything to Anthropic. Check the list and tap Save.
 3. Open Projects and tap Suggest projects. This can take a minute or two. Open an idea to see its parts and steps, then keep it or pass.
-
-Without a key, you can add, edit, search and delete parts: tap Add part in Inventory.
 
 To try an account, open Settings, tap Sign in and enter any email address you can open. We email a code, and there are no passwords. To remove the account, use Delete account in Settings.
 
