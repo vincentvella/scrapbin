@@ -3,8 +3,9 @@
   "name": "scrapbin-cloud",
   "main": "index.ts",
   "compatibility_date": "2026-11-01",
-  // Clerk's Frontend API address (development instance); `bun run cloud` overrides it
-  "vars": { "ISSUER": "https://correct-coyote-2014.clerk.accounts.dev" },
+  "routes": [{ "pattern": "sync.scrapbin.vellapps.com", "custom_domain": true }],
+  // Clerk's Frontend API address (production instance); `bun run cloud` overrides it
+  "vars": { "ISSUER": "https://clerk.scrapbin.vellapps.com" },
   "durable_objects": { "bindings": [{ "name": "INVENTORY", "class_name": "Inventory" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Inventory"] }]
 }

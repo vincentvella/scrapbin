@@ -7,9 +7,9 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_SYNC_URL": "wss://scrapbin-cloud.vince-607.workers.dev/sync",
-        "EXPO_PUBLIC_SIGN_IN_URL": "https://correct-coyote-2014.clerk.accounts.dev",
-        "EXPO_PUBLIC_SIGN_IN_CLIENT": "u4alRYZKpA6xRG4E"
+        "EXPO_PUBLIC_SYNC_URL": "wss://sync.scrapbin.vellapps.com/sync",
+        "EXPO_PUBLIC_SIGN_IN_URL": "https://clerk.scrapbin.vellapps.com",
+        "EXPO_PUBLIC_SIGN_IN_CLIENT": "J0rzU4yfVQP8WtLx"
       }
     },
     "simulator": {
