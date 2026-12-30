@@ -11,6 +11,7 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { listIdeas, listParts, listTaste, saveIdeas, watchData, type SavedIdea } from '@/lib/db';
 import { brainstormPrompt, DIFFICULTY_LABEL, inventoryText, parseIdeas, tasteText } from '@/lib/ideas';
+import { analytics } from '@/lib/phone-analytics';
 import { allowAnthropic, getApiKey, getModel } from '@/lib/settings';
 import { brainstorm, describeError } from '@/lib/vision';
 
@@ -44,6 +45,7 @@ export default function ProjectsScreen() {
       const key = await getApiKey();
       if (!key) throw new Error('No API key. Add one in Settings.');
       if (!(await allowAnthropic())) return;
+      analytics?.capture('ideas requested', {});
       const parts = await listParts(db, '');
       const prompt = brainstormPrompt(inventoryText(parts), request, tasteText(await listTaste(db)));
       const found = parseIdeas(await brainstorm(key, await getModel(), prompt, ctrl.signal), new Set(parts.map((p) => p.id)));

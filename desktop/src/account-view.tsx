@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AccountPanel } from '@/components/account-panel';
 import { ThemedText } from '@/components/themed-text';
+import { UsagePanel } from '@/components/usage-panel';
 import { Spacing } from '@/constants/theme';
 import type { SyncView } from '@/sync/actions';
 
@@ -27,10 +28,24 @@ export function useSync(api: Api) {
 }
 
 export function AccountScreen({ api, view }: { api: Api; view: SyncView | null }) {
+  const [usage, setUsage] = useState<{ on: boolean } | null>(null);
+  useEffect(() => {
+    api<{ on: boolean } | null>('/usage').then(setUsage, () => {});
+  }, [api]);
+  const share = (on: boolean) =>
+    api('/usage', { method: 'PUT', body: { on } }).then(
+      () => setUsage({ on }),
+      (e) => Alert.alert('That did not work', e instanceof Error ? e.message : String(e)),
+    );
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <ThemedText type="subtitle">Account</ThemedText>
       <View style={styles.panel}>{view ? <AccountPanel snapshot={view} act={async (body) => void (await api('/sync', { method: 'POST', body }))} /> : <ActivityIndicator />}</View>
+      {usage && (
+        <View style={styles.panel}>
+          <UsagePanel on={usage.on} onChange={share} />
+        </View>
+      )}
     </ScrollView>
   );
 }

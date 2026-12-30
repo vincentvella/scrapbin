@@ -11,6 +11,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { deleteIdea, listIdeas, listParts, rateIdea, watchData, type Part, type SavedIdea } from '@/lib/db';
 import { DIFFICULTY_LABEL } from '@/lib/ideas';
+import { analytics } from '@/lib/phone-analytics';
 
 export default function ProjectScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
@@ -56,7 +57,7 @@ export default function ProjectScreen() {
             {!idea.saved && (
               <View style={styles.rate}>
                 <View style={styles.flex}>
-                  <Button title="Keep" onPress={() => leave(rateIdea(db, id, true, null))} />
+                  <Button title="Keep" onPress={() => leave(rateIdea(db, id, true, null).then(() => analytics?.capture('idea saved', {})))} />
                 </View>
                 <View style={styles.flex}>
                   <Button title="Pass" kind="secondary" onPress={() => leave(rateIdea(db, id, false, null))} />

@@ -39,7 +39,7 @@ AI can misread a part or get a circuit wrong, so check the count and the wiring 
 YOUR PARTS STAY YOURS
 Your inventory is kept on your iPhone, and no account is needed. If you want a copy in your account, sign in with your email address. You can delete the account in the app at any time.
 
-Scrapbin asks before it sends anything to Anthropic. There are no ads, no analytics and no tracking.
+Scrapbin asks before it sends anything to Anthropic. It counts which features get used, under a random ID, and you can turn that off in Settings. There are no ads, and no tracking across other apps or websites.
 
 ## URLs and copyright
 
@@ -50,14 +50,16 @@ Scrapbin asks before it sends anything to Anthropic. There are no ads, no analyt
 
 ## App Privacy answers
 
-Same as `privacyManifests` in `app.json`. Every purpose is App Functionality, everything is linked to the person, and nothing is used for tracking.
+Same as `privacyManifests` in `app.json`. Nothing is used for tracking.
 
-| Data | Why |
-|---|---|
-| Email Address | Optional sign-in |
-| User ID | Optional account |
-| Photos or Videos | Photos a person scans go to Anthropic, under their own key |
-| Other User Content | Parts and projects: to the optional account, and to Anthropic when asking for projects |
+| Data | Purpose | Linked to the person | Why |
+|---|---|---|---|
+| Email Address | App Functionality | Yes | Optional sign-in |
+| User ID | App Functionality | Yes | Optional account |
+| Photos or Videos | App Functionality | Yes | Photos a person scans go to Anthropic, under their own key |
+| Other User Content | App Functionality | Yes | Parts and projects: to the optional account, and to Anthropic when asking for projects |
+| Product Interaction | Analytics | No | Which screens and features get used |
+| Device ID | Analytics | No | The random ID those counts are kept under |
 
 ## Age rating
 

@@ -16,6 +16,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getScan, listParts, saveScan, setScanAnalyzed, setScanFailed, type Part, type ReviewItem, type Scan } from '@/lib/db';
 import { CONFIDENCE_NOTE, parseDetectedParts, saveSummary, type Confidence } from '@/lib/parts';
+import { analytics } from '@/lib/phone-analytics';
 import { photoBase64, photoUri } from '@/lib/photos';
 import { allowAnthropic, getApiKey, getModel } from '@/lib/settings';
 import { analyzePhoto, describeError } from '@/lib/vision';
@@ -48,15 +49,19 @@ export default function ReviewScreen() {
       const ctrl = new AbortController();
       abort.current = ctrl;
       setAnalyzing(true);
+      let refused = false;
       try {
         const key = await getApiKey();
         if (!key) throw new Error('No API key. Add one in Settings.');
-        if (!(await allowAnthropic())) throw new Error('Not sent. Scrapbin needs your permission to send this photo to Anthropic.');
+        refused = !(await allowAnthropic());
+        if (refused) throw new Error('Not sent. Scrapbin needs your permission to send this photo to Anthropic.');
         const model = await getModel();
         const { raw } = await analyzePhoto(key, model, await photoBase64(s.photo_path), ctrl.signal);
         await setScanAnalyzed(db, s.id, model, raw);
         setRows(toRows(raw));
+        analytics?.capture('scan analyzed', { result: 'ok' });
       } catch (e) {
+        analytics?.capture('scan analyzed', { result: refused || ctrl.signal.aborted ? 'cancelled' : 'failed' });
         await setScanFailed(db, s.id, ctrl.signal.aborted ? 'Cancelled' : describeError(e));
       } finally {
         abort.current = null;
@@ -105,6 +110,7 @@ export default function ReviewScreen() {
     setSaving(true);
     try {
       await saveScan(db, scanId, items);
+      analytics?.capture('scan saved', {});
       router.navigate('/');
     } catch (e) {
       Alert.alert('Could not save', describeError(e));
