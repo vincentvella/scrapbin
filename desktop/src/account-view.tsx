@@ -8,6 +8,7 @@ import { Spacing } from '@/constants/theme';
 import type { SyncView } from '@/sync/actions';
 
 import type { Api } from './server';
+import { usage } from './usage';
 
 /** What the server's sync holds, kept current; null when sync isn't set up. */
 export function useSync(api: Api) {
@@ -28,13 +29,13 @@ export function useSync(api: Api) {
 }
 
 export function AccountScreen({ api, view }: { api: Api; view: SyncView | null }) {
-  const [usage, setUsage] = useState<{ on: boolean } | null>(null);
-  useEffect(() => {
-    api<{ on: boolean } | null>('/usage').then(setUsage, () => {});
-  }, [api]);
+  const [sharing, setSharing] = useState(() => usage?.isOn() ?? false);
   const share = (on: boolean) =>
     api('/usage', { method: 'PUT', body: { on } }).then(
-      () => setUsage({ on }),
+      () => {
+        usage?.setOn(on);
+        setSharing(on);
+      },
       (e) => Alert.alert('That did not work', e instanceof Error ? e.message : String(e)),
     );
   return (
@@ -43,7 +44,7 @@ export function AccountScreen({ api, view }: { api: Api; view: SyncView | null }
       <View style={styles.panel}>{view ? <AccountPanel snapshot={view} act={async (body) => void (await api('/sync', { method: 'POST', body }))} /> : <ActivityIndicator />}</View>
       {usage && (
         <View style={styles.panel}>
-          <UsagePanel on={usage.on} onChange={share} />
+          <UsagePanel on={sharing} onChange={share} />
         </View>
       )}
     </ScrollView>

@@ -8,9 +8,6 @@ const dir = mkdtempSync(join(tmpdir(), 'scrapbin-server-'));
 const TOKEN = 'test-token';
 let proc: ReturnType<typeof Bun.spawn>;
 let base = '';
-// Stands in for PostHog.
-const counted: any[] = [];
-const posthog = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (req) => (counted.push(...((await req.json()) as any).batch), Response.json({ results: {} })) });
 
 beforeAll(async () => {
   const fake = join(dir, 'fake-claude');
@@ -27,7 +24,7 @@ beforeAll(async () => {
   // shortcut: fixed random port + polling, because reading the child's stdout under `bun test` (1.3.1) ends early.
   const port = 40000 + Math.floor(Math.random() * 20000);
   proc = Bun.spawn(['bun', join(import.meta.dir, 'server.ts')], {
-    env: { ...process.env, SCRAPBIN_TOKEN: TOKEN, SCRAPBIN_DATA: join(dir, 'data'), SCRAPBIN_CLAUDE: fake, SCRAPBIN_PORT: String(port), EXPO_PUBLIC_POSTHOG_KEY: 'phc_test', EXPO_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${posthog.port}` },
+    env: { ...process.env, SCRAPBIN_TOKEN: TOKEN, SCRAPBIN_DATA: join(dir, 'data'), SCRAPBIN_CLAUDE: fake, SCRAPBIN_PORT: String(port) },
     stdout: 'ignore',
   });
   base = `http://127.0.0.1:${port}`;
@@ -40,7 +37,6 @@ beforeAll(async () => {
 });
 afterAll(() => {
   proc.kill();
-  void posthog.stop(true);
 });
 
 const call = (path: string, init: RequestInit = {}) =>
@@ -188,19 +184,9 @@ test('a brainstorm that finds nothing stays listed with its error until dismisse
   expect((await body(call('/ideas/jobs'))).find((j: { id: number }) => j.id === job.id)).toBeUndefined();
 });
 
-test('counts usage without saying what was used, until it is turned off', async () => {
-  const screen = (name: string) => call('/usage', { method: 'POST', body: JSON.stringify({ screen: name }) });
-  expect((await screen('part 12')).status).toBe(400);
-  expect((await screen('part')).status).toBe(200);
-  await Bun.sleep(200);
-  expect(counted.map((e) => e.event)).toEqual(expect.arrayContaining(['Application Opened', 'scan analyzed', 'scan saved', 'ideas requested', '$screen']));
-  expect(new Set(counted.map((e) => e.distinct_id)).size).toBe(1);
-  expect(JSON.stringify(counted)).not.toMatch(/NE555|Blinky|scans\//);
-
+test('keeps the choice about sharing usage', async () => {
+  expect(await body(call('/usage'))).toEqual({ on: true });
   await call('/usage', { method: 'PUT', body: JSON.stringify({ on: false }) });
   expect(await body(call('/usage'))).toEqual({ on: false });
-  const before = counted.length;
-  await screen('idea');
-  await Bun.sleep(200);
-  expect(counted.length).toBe(before);
+  expect((await call('/usage', { method: 'PUT', body: JSON.stringify({ on: 'no' }) })).status).toBe(400);
 });

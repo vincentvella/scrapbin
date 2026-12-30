@@ -8,6 +8,10 @@ const config = withDesktopPlatforms(getDefaultConfig(__dirname));
 // `@/` alias in tsconfig.json), so Metro watches the repo root too...
 const shared = path.resolve(__dirname, '../src');
 config.watchFolders = [path.resolve(__dirname, '..')];
+// The phone's packages must never be found from here: a library that looks for optional ones (PostHog's does)
+// would bring in the phone's React Native as a second copy, and the app wouldn't start.
+const phonePackages = new RegExp(`^${path.resolve(__dirname, '../node_modules').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`);
+config.resolver.blockList = [config.resolver.blockList ?? []].flat().concat(phonePackages);
 
 // ...but a package imported from ../src must still come from desktop/node_modules: the root's copy of
 // react-native is the phone's, and Basalt replaces parts of this one.

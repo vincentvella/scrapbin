@@ -59,7 +59,8 @@ Same as `privacyManifests` in `app.json`. Nothing is used for tracking.
 | Photos or Videos | App Functionality | Yes | Photos a person scans go to Anthropic, under their own key |
 | Other User Content | App Functionality | Yes | Parts and projects: to the optional account, and to Anthropic when asking for projects |
 | Product Interaction | Analytics | No | Which screens and features get used |
-| Device ID | Analytics | No | The random ID those counts are kept under |
+| Crash Data | Analytics | No | Errors in the app's own code |
+| Device ID | Analytics | No | The random ID those counts and errors are kept under |
 
 ## Age rating
 

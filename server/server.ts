@@ -10,12 +10,12 @@ import { BOARDS, type BoardName } from '../src/lib/guide';
 import { inventoryText, parseIdeas, tasteText } from '../src/lib/ideas';
 import { CATEGORIES, parseDetectedParts, type Category } from '../src/lib/parts';
 import { actionSchema } from '../src/sync/actions';
-import { macAnalytics } from './analytics';
 import { brainstormIdeas, identifyParts, refineIdea } from './claude';
 import { partPng, type Scheme } from './drawing';
 import { stepPng, viewGuide, writeGuide } from './guide';
 import { openDb } from './sqlite';
 import { macSync } from './sync';
+import { usageChoice } from './usage';
 
 const TOKEN = process.env.SCRAPBIN_TOKEN;
 if (!TOKEN) {
@@ -25,13 +25,12 @@ if (!TOKEN) {
 const DATA = process.env.SCRAPBIN_DATA ?? join(homedir(), 'Library/Application Support/Scrapbin');
 const IDLE_EXIT_MS = Number(process.env.SCRAPBIN_IDLE_MS ?? 60_000); // the app pings; exit once it's gone
 const MODEL = 'claude-code';
-const SCREENS = ['overview', 'account', 'brainstorm', 'idea', 'scan', 'part'];
 
 mkdirSync(join(DATA, 'scans'), { recursive: true });
 const sql = openDb(join(DATA, 'scrapbin.db'));
 await db.migrate(sql);
 const sync = await macSync(DATA, sql);
-const analytics = macAnalytics(DATA);
+const usage = usageChoice(DATA);
 
 const abs = (rel: string) => join(DATA, rel);
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -89,9 +88,7 @@ async function runAnalysis(id: number) {
     const raw = await identifyParts(abs(scan.photo_path));
     parseDetectedParts(raw); // reject malformed output before storing it
     await db.setScanAnalyzed(sql, id, MODEL, raw);
-    analytics?.capture('scan analyzed', { result: 'ok' });
   } catch (e) {
-    analytics?.capture('scan analyzed', { result: 'failed' });
     await db.setScanFailed(sql, id, e instanceof Error ? e.message : String(e));
   }
   return db.getScan(sql, id);
@@ -210,18 +207,12 @@ const server = Bun.serve({
       switch (route) {
         case 'GET /ping':
           return json({ ok: true });
-        case 'GET /usage': // whether anonymous usage is shared; null when it isn't set up
-          return json(analytics && { on: analytics.isOn() });
+        case 'GET /usage': // whether anonymous usage is shared; the app does the counting
+          return json({ on: usage.get() });
         case 'PUT /usage': {
           const { on } = (await req.json()) as { on?: unknown };
           if (typeof on !== 'boolean') return fail('on must be true or false');
-          analytics?.setOn(on);
-          return json({ ok: true });
-        }
-        case 'POST /usage': {
-          const screen = ((await req.json()) as { screen?: unknown }).screen;
-          if (typeof screen !== 'string' || !SCREENS.includes(screen)) return fail('Unknown screen.');
-          analytics?.capture('$screen', { $screen_name: screen });
+          usage.set(on);
           return json({ ok: true });
         }
         case 'GET /sync': // ?seen=<version> waits for something newer; null when sync isn't set up
@@ -271,21 +262,18 @@ const server = Bun.serve({
           return json(await analyze(id));
         case 'POST /scans/:id/save':
           await db.saveScan(sql, id, reviewItems(await req.json()));
-          analytics?.capture('scan saved', {});
           return json(await db.getScan(sql, id));
         case 'GET /ideas':
           return json(await db.listIdeas(sql));
         case 'POST /ideas': {
           const request = str(((await req.json()) as { request?: unknown }).request) ?? '';
           if (!(await db.listParts(sql, '')).length) return fail('Your inventory is empty. Scan some parts first.');
-          analytics?.capture('ideas requested', {});
           return json(startBrainstorm(request), 202);
         }
         case 'POST /ideas/:id/rate': {
           const b = (await req.json()) as { liked?: unknown; note?: unknown };
           if (typeof b.liked !== 'boolean') return fail('liked must be true or false');
           await db.rateIdea(sql, id, b.liked, str(b.note));
-          if (b.liked) analytics?.capture('idea saved', {});
           return json({ ok: true });
         }
         case 'GET /taste':
@@ -311,7 +299,6 @@ const server = Bun.serve({
           const idea = (await db.listIdeas(sql)).find((i) => i.id === id);
           if (!idea) return fail('That idea was deleted.', 404);
           if (running(id)) return fail('Claude is already working on this idea. Wait for it to finish.', 409);
-          analytics?.capture('guide requested', {});
           return json(startGuide(idea, board as BoardName), 202);
         }
         case 'GET /ideas/:id/guide': {
@@ -353,5 +340,4 @@ const server = Bun.serve({
 });
 
 console.log(`SCRAPBIN_PORT ${server.port}`);
-analytics?.capture('Application Opened', {}); // the app starts one server per launch
 drainQueue(); // pick up anything left pending last time

@@ -17,6 +17,7 @@ import { AccountScreen, useSync } from './src/account-view';
 import { ScanPanel } from './src/scan-panel';
 import { Overview } from './src/overview';
 import { useServer, type Api } from './src/server';
+import { countScans, usage } from './src/usage';
 import { InventoryDrawer, type QueuedScan, type Selection } from './src/inventory-drawer';
 import { ProjectsSidebar } from './src/projects-sidebar';
 
@@ -75,6 +76,7 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
   // Ideas that arrived while the app was open and haven't been opened yet.
   const [newIds, setNewIds] = useState<Set<number>>(new Set());
   const seen = useRef<Set<number> | null>(null);
+  const lastScans = useRef<QueuedScan[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [dragging, setDragging] = useState(false);
@@ -88,6 +90,8 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
     ]);
     setParts(p);
     setScans(s);
+    countScans(lastScans.current, s);
+    lastScans.current = s;
     setIdeas(i);
     setJobs(j);
     // The first load is what was already there; anything after it is new.
@@ -136,8 +140,8 @@ function Main({ api, photoUrl }: { api: Api; photoUrl: (rel: string) => string }
 
   const screen = selection?.kind ?? 'overview';
   useEffect(() => {
-    api('/usage', { method: 'POST', body: { screen } }).catch(() => {});
-  }, [api, screen]);
+    usage?.screen(screen);
+  }, [screen]);
 
   const inventory = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const savedIdeas = useMemo(() => ideas.filter((i) => i.saved), [ideas]);

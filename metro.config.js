@@ -1,6 +1,7 @@
-const { getDefaultConfig } = require('expo/metro-config');
+const { getPostHogExpoConfig } = require('posthog-react-native/metro');
 
-const config = getDefaultConfig(__dirname);
+// Expo's default config, plus the ids that match an error report to its source maps.
+const config = getPostHogExpoConfig(__dirname);
 
 // The Anthropic SDK's ESM build has an import cycle (BetaToolRunner) that crashes under Metro;
 // its CommonJS build re-exports lazily, so resolve the SDK with the `require` condition.
