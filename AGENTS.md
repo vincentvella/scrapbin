@@ -63,14 +63,16 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 `site/` is scrapbin.app: a home page, `/privacy` and `/support`. `bun run site` (`scripts/build-site.ts`) builds it into `site/dist`, with every picture drawn by soldermate. When the app starts sending, storing or deleting something differently, change `site/privacy.html` and its date too.
 
-## Anonymous usage counts
+## Anonymous usage counts and error reports
 
-`src/lib/analytics.ts` sends events to PostHog under a random ID. The phone calls it directly (`src/lib/phone-analytics.ts`); the Mac app goes through the server (`server/analytics.ts`, `/usage`). It uses PostHog's HTTP API, not its library, so it runs in Basalt and sends only what we list.
+`src/lib/analytics.ts` sends both to PostHog with its own library, under a random ID, from the phone (`src/lib/phone-analytics.ts`) and from the Mac app's React side (`desktop/src/usage.ts`). The Mac's server sends nothing; it only keeps the choice to share (`server/usage.ts`).
 
 - One PostHog project is shared by all our apps, so every event carries `app: 'scrapbin'`. Filter by it.
-- Every event is listed in `Events`. Never send part names, notes, ids, photos or typed text, and never connect it to the account. When what's sent changes, change `site/privacy.html`, `store/app-store.md` and `privacyManifests` in `app.json` too.
-- It's off, with the setting hidden, unless `EXPO_PUBLIC_POSTHOG_KEY` is set. Set it only for release builds, in `eas.json`'s production profile, so development isn't counted. `EXPO_PUBLIC_POSTHOG_HOST` is only for EU cloud or a local stand-in.
+- Count only what's in `Events`. Never send part names, notes, ids, photos or typed text, and never connect it to the account. `clean` removes the link that opened the app and every error message that isn't one of React Native's own. When what's sent changes, change `site/privacy.html`, `store/app-store.md` and `privacyManifests` in `app.json` too.
+- On the Mac, `countRequest` counts a request once the server accepts it, and `countScans` counts scans as they finish.
+- It's off, with the setting hidden, unless `EXPO_PUBLIC_POSTHOG_KEY` starts with `phc_`. Set that only for release builds, in `eas.json`'s production profile, so development isn't counted. EAS rejects empty env values there, so the simulator profile says `none`. `EXPO_PUBLIC_POSTHOG_HOST` is only for EU cloud or a local stand-in.
 - The policy says IP addresses aren't kept, so "Discard client IP data" must stay on in the PostHog project.
+- Phone release builds send PostHog their source maps (`POSTHOG_UPLOAD`, read by `app.config.js`) and fail unless the Mac has run `bunx hog auth login`. Mac builds don't, because Basalt's packager doesn't write any, so the Mac's stack traces are minified. Errors in the Mac's server and native crashes aren't reported.
 
 ## Accounts and live sync
 

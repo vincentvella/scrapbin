@@ -8,9 +8,9 @@ import { Spacing } from '@/constants/theme';
 export function UsagePanel({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
     <View style={styles.gap}>
-      <ThemedText type="smallBold">Anonymous usage</ThemedText>
+      <ThemedText type="smallBold">Anonymous usage and errors</ThemedText>
       <Segmented
-        label="Share anonymous usage"
+        label="Share anonymous usage and errors"
         options={[
           { value: 'on', label: 'Share' },
           { value: 'off', label: 'Don’t share' },
@@ -19,8 +19,8 @@ export function UsagePanel({ on, onChange }: { on: boolean; onChange: (on: boole
         onChange={(v) => onChange(v === 'on')}
       />
       <ThemedText type="small" themeColor="textSecondary">
-        Counts which screens and features get used, under a random ID. It never includes your photos, parts, projects or
-        email address.
+        Which screens and features get used and what goes wrong, under a random ID. It never includes your photos, parts,
+        projects or email address.
       </ThemedText>
     </View>
   );

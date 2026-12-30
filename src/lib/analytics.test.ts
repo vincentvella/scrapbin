@@ -1,78 +1,69 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { beforeEach, expect, mock, test } from 'bun:test';
 
-import { openAnalytics, uuidv7 } from './analytics';
+const made: { options: any; calls: string[] }[] = [];
+await mock.module('posthog-react-native', () => ({
+  PostHogPersistedProperty: { Queue: 'queue' },
+  PostHog: class {
+    calls: string[] = [];
+    constructor(_key: string, options: unknown) {
+      made.push({ options, calls: this.calls });
+    }
+    capture = (event: string) => void this.calls.push(event);
+    screen = (name: string) => void this.calls.push(`screen ${name}`);
+    reset = () => void this.calls.push('reset');
+    setPersistedProperty = (key: string, value: unknown) => void this.calls.push(`${key} = ${value}`);
+    optIn = () => void this.calls.push('optIn');
+    optOut = () => void this.calls.push('optOut');
+  },
+}));
+const { clean, openAnalytics } = await import('./analytics');
 
-const realFetch = globalThis.fetch;
-let sent: any[] = [];
-beforeEach(() => {
-  sent = [];
-  globalThis.fetch = (async (_: string, init: RequestInit) => {
-    sent.push(JSON.parse(init.body as string).batch[0]);
-    return new Response();
-  }) as unknown as typeof fetch;
+const storage = { getItem: () => null, setItem() {} };
+const open = (on = true, key = 'phc_test') => openAnalytics({ key, on, storage });
+const error = (value: string) => ({ event: '$exception', properties: { $exception_list: [{ type: 'Error', value, stacktrace: { frames: [] } }] } });
+const sent = (value: string) => JSON.stringify(clean(error(value) as never));
+
+beforeEach(() => void (made.length = 0));
+
+test('does nothing without a real key', () => {
+  expect(open(true, '')).toBeNull();
+  expect(open(true, 'none')).toBeNull();
+  expect(made).toEqual([]);
 });
-afterEach(() => {
-  globalThis.fetch = realFetch;
-  setSystemTime();
-});
 
-function open(saved: string | null = null) {
-  const kept = { value: saved };
-  const store = { get: () => kept.value, set: (v: string) => void (kept.value = v) };
-  return { kept, analytics: openAnalytics({ key: 'phc_test', version: '1.0.0', properties: { platform: 'test' }, store, randomUUID: () => crypto.randomUUID() })! };
-}
-
-test('does nothing without a key', () => {
-  expect(openAnalytics({ key: '', version: '1', properties: {}, store: { get: () => null, set() {} }, randomUUID: () => crypto.randomUUID() })).toBeNull();
-});
-
-test('events are anonymous, carry the app, and keep one id', () => {
-  const { analytics, kept } = open();
-  analytics.capture('$screen', { $screen_name: 'part/[id]' });
+test('turned off, the library is never started', () => {
+  const analytics = open(false)!;
   analytics.capture('scan saved', {});
-  expect(sent[0]).toMatchObject({
-    event: '$screen',
-    distinct_id: kept.value,
-    options: { process_person_profile: false },
-    properties: { app: 'scrapbin', platform: 'test', $screen_name: 'part/[id]', $geoip_disable: true },
-  });
-  expect(sent[1].distinct_id).toBe(sent[0].distinct_id);
-  expect(sent[1].session_id).toBe(sent[0].session_id);
-  expect(sent[1].uuid).not.toBe(sent[0].uuid);
+  analytics.screen('part/[id]');
+  expect(analytics.isOn()).toBe(false);
+  expect(made).toEqual([]);
 });
 
-test('turned off, it sends nothing and forgets the id', () => {
-  const { analytics, kept } = open('old-id');
+test('turning it off forgets the id, and it can be turned back on', () => {
+  const analytics = open()!;
+  analytics.capture('scan saved', {});
   analytics.setOn(false);
-  analytics.capture('scan saved', {});
-  expect(sent).toEqual([]);
-  expect(kept.value).toBe('off');
+  analytics.setOn(false);
   analytics.setOn(true);
-  analytics.capture('scan saved', {});
-  expect(sent[0].distinct_id).not.toBe('old-id');
+  expect(made[0].calls).toEqual(['scan saved', 'reset', 'queue = null', 'optOut', 'optIn']);
+  expect(made).toHaveLength(1);
+  expect(made[0].options).toMatchObject({ personProfiles: 'never', disableGeoip: true });
 });
 
-test('a new session starts after 30 idle minutes', () => {
-  const { analytics } = open();
-  const start = Date.parse('2026-12-30T10:00:00Z');
-  for (const minutes of [0, 29, 58, 89]) {
-    setSystemTime(new Date(start + minutes * 60_000));
-    analytics.capture('scan saved', {});
-  }
-  const ids = sent.map((e) => e.session_id);
-  expect(ids[1]).toBe(ids[0]);
-  expect(ids[2]).toBe(ids[0]);
-  expect(ids[3]).not.toBe(ids[0]);
+test('the link that opened the app never leaves the device', () => {
+  const out = clean({ event: 'Application Opened', properties: { url: 'scrapbin://part/12', from_background: false } } as never);
+  expect(out?.properties).toEqual({ from_background: false, app: 'scrapbin' });
 });
 
-test('a broken store never throws', () => {
-  const store = { get: () => { throw new Error('disk'); }, set() {} };
-  openAnalytics({ key: 'k', version: '1', properties: {}, store, randomUUID: () => crypto.randomUUID() })!.capture('scan saved', {});
+test('the path to the app does not name the person', () => {
+  const at = (filename: string) => clean({ event: '$exception', properties: { $exception_list: [{ type: 'Error', value: '', stacktrace: { frames: [{ filename, lineno: 7 }] } }] } } as never);
+  const frames = (filename: string) => (at(filename)?.properties as any).$exception_list[0].stacktrace.frames;
+  expect(frames('/Users/sam/Applications/Scrapbin.app/Contents/Resources/main.jsbundle.js')).toEqual([{ filename: '~/Applications/Scrapbin.app/Contents/Resources/main.jsbundle.js', lineno: 7 }]);
+  expect(frames('/var/containers/Bundle/Application/1/Scrapbin.app/main.jsbundle')[0].filename).toBe('/var/containers/Bundle/Application/1/Scrapbin.app/main.jsbundle');
 });
 
-test('uuidv7 carries the time', () => {
-  const at = Date.parse('2026-12-30T10:00:00Z');
-  const id = uuidv7(crypto.randomUUID(), at);
-  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  expect(parseInt(id.replaceAll('-', '').slice(0, 12), 16)).toBe(at);
+test('error messages that could quote a part are removed, the rest of the report stays', () => {
+  for (const m of ['JSON Parse error: Unexpected token: NE555', 'No file at /Users/me/NE555.jpg', "Cannot read property 'title' of undefined: NE555"]) expect(sent(m)).not.toMatch(/NE555/);
+  expect(sent('anything')).toContain('stacktrace');
+  expect(sent("Cannot read property 'title' of undefined")).toContain("'title' of undefined");
 });

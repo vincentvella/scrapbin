@@ -3,6 +3,7 @@ import { addExitListener, addOutputListener, kill, spawn } from 'basalt-subproce
 import { useEffect, useState } from 'react';
 
 import { SERVER } from './paths.gen';
+import { countRequest, openUsage } from './usage';
 
 export type Api = <T = unknown>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
 export type ServerState =
@@ -56,11 +57,13 @@ export function useServer(): ServerState {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+        countRequest(init?.method ?? 'GET', path, init?.body);
         return data;
       };
       clearInterval(ping);
       ping = setInterval(() => api('/ping').catch(() => {}), 15_000); // the server exits a minute after the app stops pinging
-      setState({ status: 'ready', api, photoUrl: (rel) => `${base}/photos/${rel}?token=${token}` });
+      const ready = () => setState({ status: 'ready', api, photoUrl: (rel) => `${base}/photos/${rel}?token=${token}` });
+      api<{ on: boolean }>('/usage').then(({ on }) => openUsage(on), () => {}).then(ready);
     });
 
     // If the server goes away (it shouldn't, but sleep, a kill or a crash can do it), start another one;
