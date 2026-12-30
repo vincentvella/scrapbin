@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { PartDrawing } from '@/components/part-drawing';
 import { ThemedText } from '@/components/themed-text';
@@ -9,8 +9,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { listIdeas, listParts, watchData, type Part, type SavedIdea } from '@/lib/db';
+import { deleteIdea, listIdeas, listParts, rateIdea, watchData, type Part, type SavedIdea } from '@/lib/db';
 import { DIFFICULTY_LABEL } from '@/lib/ideas';
+import { analytics } from '@/lib/phone-analytics';
 
 export default function ProjectScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
@@ -30,6 +31,17 @@ export default function ProjectScreen() {
     return watchData(load);
   }, [db, id]);
 
+  const leave = (work: Promise<unknown>) =>
+    work.then(
+      () => router.back(),
+      (e) => Alert.alert('That did not work', e instanceof Error ? e.message : String(e)),
+    );
+  const remove = (saved: SavedIdea) =>
+    Alert.alert(`Delete ${saved.title}?`, saved.hasGuide ? 'Its build guide is deleted too.' : undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => leave(deleteIdea(db, id)) },
+    ]);
+
   const row = [styles.row, { backgroundColor: theme.backgroundElement }];
   return (
     <ThemedView style={styles.flex}>
@@ -42,6 +54,16 @@ export default function ProjectScreen() {
               {DIFFICULTY_LABEL[idea.difficulty]} · ~{idea.hours}h
             </ThemedText>
             <ThemedText>{idea.summary}</ThemedText>
+            {!idea.saved && (
+              <View style={styles.rate}>
+                <View style={styles.flex}>
+                  <Button title="Keep" onPress={() => leave(rateIdea(db, id, true, null).then(() => analytics?.capture('idea saved', {})))} />
+                </View>
+                <View style={styles.flex}>
+                  <Button title="Pass" kind="secondary" onPress={() => leave(rateIdea(db, id, false, null))} />
+                </View>
+              </View>
+            )}
             {idea.hasGuide && <Button title="Open build guide" onPress={() => router.push(`/guide/${id}`)} />}
 
             <View style={styles.gap}>
@@ -102,6 +124,7 @@ export default function ProjectScreen() {
                 </View>
               ))}
             </View>
+            {idea.saved && <Button title="Delete project" kind="danger" onPress={() => remove(idea)} />}
           </>
         )}
       </ScrollView>
@@ -113,6 +136,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   gap: { gap: Spacing.two },
+  rate: { flexDirection: 'row', gap: Spacing.two },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: 12 },
   qty: { minWidth: 32, fontVariant: ['tabular-nums'], fontWeight: 500 },
   step: { flexDirection: 'row', gap: Spacing.two },

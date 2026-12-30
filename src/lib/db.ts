@@ -286,6 +286,31 @@ export const deleteScan = (db: SQLiteDatabase, id: number) => db.runAsync('DELET
 export const unsavedScans = (db: SQLiteDatabase) =>
   db.getAllAsync<Scan>(`SELECT * FROM scans WHERE status != 'saved' ORDER BY created_at DESC`);
 
+type NewPart = Pick<ReviewItem, 'name' | 'category' | 'value' | 'package' | 'quantity' | 'notes' | 'drawing'>;
+
+/** Adds a part, or adds to the count of the one that is the same. Returns its id. Call it inside a transaction. */
+async function putPart(db: SQLiteDatabase, p: NewPart) {
+  const ts = now();
+  const row = await db.getFirstAsync<{ id: number }>(
+    `INSERT INTO parts (key, name, category, value, package, quantity, notes, drawing, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET quantity = quantity + excluded.quantity, notes = IFNULL(parts.notes, excluded.notes),
+       drawing = IFNULL(parts.drawing, NULLIF(excluded.drawing, 'null')),
+       updated_at = excluded.updated_at
+     RETURNING id`,
+    partKey(p), p.name.trim(), p.category, p.value, p.package, p.quantity, p.notes?.trim() || null, p.drawing ?? null, ts, ts,
+  );
+  return row!.id;
+}
+
+/** A part typed in by hand. */
+export async function addPart(db: SQLiteDatabase, part: NewPart) {
+  if (!part.name.trim()) throw new Error('A part needs a name.');
+  if (part.quantity < 1) throw new Error('Add at least one.');
+  await transaction(db, async () => void (await putPart(db, part)));
+  dataChanged();
+}
+
 /** Add reviewed items to the inventory in one transaction: matching parts gain quantity, new ones are created. */
 export async function saveScan(db: SQLiteDatabase, scanId: number, items: ReviewItem[]) {
   await transaction(db, async () => {
@@ -305,18 +330,10 @@ export async function saveScan(db: SQLiteDatabase, scanId: number, items: Review
         );
         continue;
       }
-      const row = await db.getFirstAsync<{ id: number }>(
-        `INSERT INTO parts (key, name, category, value, package, quantity, notes, drawing, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET quantity = quantity + excluded.quantity, notes = IFNULL(parts.notes, excluded.notes),
-           drawing = IFNULL(parts.drawing, NULLIF(excluded.drawing, 'null')),
-           updated_at = excluded.updated_at
-         RETURNING id`,
-        partKey(it), it.name.trim(), it.category, it.value, it.package, it.quantity, it.notes?.trim() || null, it.drawing ?? null, ts, ts,
-      );
+      const partId = await putPart(db, it);
       await db.runAsync(
         `INSERT INTO scan_items (scan_id, part_id, quantity, confidence, quantity_is_estimate) VALUES (?, ?, ?, ?, ?)`,
-        scanId, row!.id, it.quantity, it.confidence ?? null, it.quantityIsEstimate ? 1 : 0,
+        scanId, partId, it.quantity, it.confidence ?? null, it.quantityIsEstimate ? 1 : 0,
       );
     }
     await db.runAsync(`UPDATE scans SET status='saved' WHERE id=?`, scanId);

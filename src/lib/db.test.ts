@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { openDb } from '../../server/sqlite';
-import { createScan, deletePart, getPart, listIdeas, listParts, migrate, partScans, saveIdeas, saveScan, setScanAnalyzed, unsavedScans, updatePart } from './db';
+import { addPart, createScan, deletePart, getPart, listIdeas, listParts, migrate, partScans, saveIdeas, saveScan, setScanAnalyzed, unsavedScans, updatePart } from './db';
 
 const memoryDb = () => openDb(':memory:');
 const analyzedScan = async (db: ReturnType<typeof memoryDb>, photo: string) => {
@@ -39,6 +39,21 @@ test('saving scans merges matching parts and records history', async () => {
   );
   await updatePart(db, { ...ic, quantity: 2 }, ic);
   expect((await getPart(db, ic.id))!.quantity).toBe(2);
+});
+
+test('a part added by hand joins the one that is the same', async () => {
+  const db = memoryDb();
+  await migrate(db);
+  await addPart(db, { ...resistor, name: ' Resistor ', notes: ' ' });
+  await addPart(db, { ...resistor, value: '10K ohm', quantity: 5, notes: 'Top drawer' });
+  await addPart(db, { ...resistor, value: '1kΩ', quantity: 1 });
+  const parts = await listParts(db, '');
+  expect(parts.map((p) => [p.name, p.value, p.quantity, p.notes]).sort()).toEqual([
+    ['Resistor', '10kΩ', 25, 'Top drawer'],
+    ['Resistor', '1kΩ', 1, null],
+  ]);
+  await expect(addPart(db, { ...resistor, name: ' ' })).rejects.toThrow('needs a name');
+  await expect(addPart(db, { ...resistor, quantity: 0 })).rejects.toThrow('at least one');
 });
 
 test('migration 2 moves hardware out of "other"', async () => {

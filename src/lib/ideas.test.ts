@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { inventoryText, parseIdeas, tasteText } from './ideas';
+import { brainstormPrompt, inventoryText, parseIdeas, tasteText } from './ideas';
 
 test('parseIdeas keeps only real parts and coerces fields', () => {
   const raw = JSON.stringify({
@@ -41,4 +41,14 @@ test('tasteText lists ratings and notes', () => {
       { liked: null, idea: null, note: 'no soldering' },
     ]),
   ).toBe('- Liked: Clock: tells time (why: useful)\n- Did not like: Blinky: blinks\n- Note: no soldering');
+});
+
+test('brainstormPrompt has the parts, the taste when there is any, and the request', () => {
+  const plain = brainstormPrompt('#1 | Resistor', '  ', '');
+  expect(plain).toContain('#1 | Resistor');
+  expect(plain).not.toContain('my taste');
+  expect(plain).toEndWith('Suggest a varied set of projects.');
+  const asked = brainstormPrompt('#1 | Resistor', ' a lamp ', '- Liked: Blinky');
+  expect(asked).toContain('- Liked: Blinky');
+  expect(asked).toEndWith("What I'd like to build: a lamp");
 });

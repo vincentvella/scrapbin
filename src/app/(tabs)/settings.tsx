@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import { openBrowserAsync } from 'expo-web-browser';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -78,7 +79,7 @@ export default function SettingsScreen() {
             )}
             <ThemedText type="small" themeColor="textSecondary">
               Create a key at console.anthropic.com. It stays in this device&apos;s keychain and is only sent to
-              Anthropic. Scans are billed to your Anthropic account.
+              Anthropic. Scans and project ideas are billed to your Anthropic account.
             </ThemedText>
           </View>
 
@@ -103,6 +104,14 @@ export default function SettingsScreen() {
               }}
             />
           )}
+
+          <View style={styles.gap}>
+            <ThemedText type="smallBold">Privacy</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Photos you scan go to Anthropic, and so does your parts list when you ask for projects. To stop, remove your API key.
+            </ThemedText>
+            <Button title="Privacy policy" kind="secondary" onPress={() => openBrowserAsync('https://scrapbin.app/privacy')} />
+          </View>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

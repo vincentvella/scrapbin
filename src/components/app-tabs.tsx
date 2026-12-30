@@ -2,7 +2,6 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
-import { syncConfig } from '@/sync/config';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
@@ -22,7 +21,7 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>Scan</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="camera" md="photo_camera" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="projects" hidden={!syncConfig}>
+      <NativeTabs.Trigger name="projects">
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="lightbulb" md="lightbulb" />
       </NativeTabs.Trigger>

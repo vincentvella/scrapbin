@@ -66,7 +66,7 @@ export default function ScanScreen() {
           <ThemedText type="subtitle">Scan parts</ThemedText>
           {hasKey === false ? (
             <View style={styles.gap}>
-              <ThemedText themeColor="textSecondary">Add your Anthropic API key first. Scrapbin uses it to send photos straight to Claude.</ThemedText>
+              <ThemedText themeColor="textSecondary">Add your Anthropic API key first. Scrapbin uses it to send photos straight to Claude. You can also add parts by hand in Inventory.</ThemedText>
               <Button title="Open Settings" onPress={() => router.navigate('/settings')} />
             </View>
           ) : (
