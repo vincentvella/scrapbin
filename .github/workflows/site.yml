@@ -1,0 +1,54 @@
+name: Deploy site
+
+# Deploys scrapbin.app when you start it (Actions > Deploy site > Run workflow, or
+# `gh workflow run site.yml`), never on push. The site is built here and uploaded
+# prebuilt, so Vercel spends no build minutes.
+#
+# Needs the repository secret VERCEL_TOKEN, a Vercel token for the team below.
+# The ids aren't secret: they name the project, they don't open it.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+env:
+  VERCEL_ORG_ID: team_oA6YWL07AOthV0zIiIufrhSI
+  VERCEL_PROJECT_ID: prj_G2TIpsGXNou2MPi4mNxByxq9FN9p
+
+jobs:
+  deploy:
+    name: scrapbin.app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run site
+      - name: Deploy (prebuilt)
+        working-directory: site/dist
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npm install --global vercel@53.2.0
+          vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+          vercel build --prod --token "$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+      - name: Check it's up
+        run: |
+          for path in / /support /privacy /style.css; do
+            code=$(curl -sL -o /dev/null -w '%{http_code}' "https://scrapbin.app$path")
+            echo "$path $code"
+            [ "$code" = 200 ] || exit 1
+          done
