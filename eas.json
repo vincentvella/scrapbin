@@ -10,7 +10,8 @@
         "EXPO_PUBLIC_SYNC_URL": "wss://sync.scrapbin.vellapps.com/sync",
         "EXPO_PUBLIC_SIGN_IN_URL": "https://clerk.scrapbin.vellapps.com",
         "EXPO_PUBLIC_SIGN_IN_CLIENT": "J0rzU4yfVQP8WtLx",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuc2NyYXBiaW4udmVsbGFwcHMuY29tJA=="
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuc2NyYXBiaW4udmVsbGFwcHMuY29tJA==",
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_nZMr2xBexYCPYKYgTDD6ouzwp8k9P7HaB3vf4mw2dbNh"
       }
     },
     "simulator": {
