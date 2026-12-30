@@ -59,6 +59,10 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 - It uses the same data folder as a development copy, so quit one before opening the other, or set `SCRAPBIN_DATA`.
 - It doesn't update itself: package a new one and replace the old.
 
+## The website
+
+`site/` is scrapbin.app: a home page, `/privacy` and `/support`. `bun run site` (`scripts/build-site.ts`) builds it into `site/dist`, with every picture drawn by soldermate. When the app starts sending, storing or deleting something differently, change `site/privacy.html` and its date too.
+
 ## Live sync
 
 Keeps parts, counts, saved ideas and their build guides the same on a person's phone and Mac. Optional, and hidden unless the three variables below are set. Scan photos, unfinished scans, idea drafts and taste stay on each device. Ideas are only made on the Mac; the phone's Projects tab shows them. Checked by hand on 2026-12-28 with a Clerk development instance and the deployed Worker (`scrapbin-cloud`, from `bunx wrangler deploy -c cloud/wrangler.jsonc`), on a Mac and an iOS simulator, and on 2026-12-29 between the packaged Mac app and a physical iPhone (TestFlight). Since then it has moved to a Clerk production instance (`clerk.scrapbin.vellapps.com`, sign-in by emailed code) and `sync.scrapbin.vellapps.com`; the addresses are in `eas.json` and `cloud/wrangler.jsonc`. Checked there on 2026-12-29, both ways, between the packaged Mac app and a physical iPhone (TestFlight build 2). Not yet on Android.

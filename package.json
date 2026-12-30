@@ -58,6 +58,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p desktop && tsc -p cloud",
     "test": "bun test",
     "sync:schema": "drizzle-kit generate && tidesync-migrations src/sync/migrations src/sync/migrations.gen.ts",
+    "site": "bun scripts/build-site.ts",
     "sign-in:fake": "bun scripts/fake-sign-in.ts",
     "cloud": "wrangler dev -c cloud/wrangler.jsonc --port 8790 --var ISSUER:$EXPO_PUBLIC_SIGN_IN_URL"
   },
