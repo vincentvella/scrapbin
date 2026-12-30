@@ -11,7 +11,7 @@ Open source (MIT). Mobile (iOS/Android, Expo) and desktop (via [Basalt](https://
 3. Parts go into your inventory, stored on your device in SQLite.
 4. Ask for project ideas built from the inventory.
 
-No account and no server: data stays on the device, and you bring your own model API key.
+Your data stays on the device, and you bring your own model API key. An account is optional: it keeps parts and projects the same on your iPhone and Mac through a small server (`cloud/`). Photos are never synced. See the [privacy policy](https://scrapbin.app/privacy).
 
 ## Mac app
 
