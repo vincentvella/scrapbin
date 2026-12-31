@@ -26,9 +26,12 @@ type Props = {
 export function AccountPanel({ snapshot, act, openSignIn }: Props) {
   const { signedIn, email, status, waiting, inBoth, error } = snapshot;
   const [busy, setBusy] = useState<Action['type'] | null>(null);
-  const run = async (action: Action, title = 'That did not work', advice?: string) => {
+  const run = async (action: Action, title = 'That did not work', advice?: string, done?: string) => {
     setBusy(action.type);
-    await act(action).catch((e) => Alert.alert(title, advice ?? (e instanceof Error ? e.message : String(e))));
+    await act(action).then(
+      () => done && Alert.alert(done),
+      (e) => Alert.alert(title, advice ?? (e instanceof Error ? e.message : String(e))),
+    );
     setBusy(null);
   };
 
@@ -36,6 +39,13 @@ export function AccountPanel({ snapshot, act, openSignIn }: Props) {
     Alert.alert('Sign out?', `Your parts and projects stay on this device${waiting ? `, but ${waiting} ${waiting === 1 ? 'change has' : 'changes have'} not reached your other devices yet` : ' and stop updating your others'}`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void run({ type: 'sign-out' }) },
+    ]);
+
+  // Macs sign in through the browser, and those logins can't be ended from here.
+  const signOutOthers = () =>
+    Alert.alert('Sign out other devices?', 'This signs out every other iPhone that uses your account. Macs stay signed in, so choose Sign out on each Mac yourself. What’s on each device stays there.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out others', onPress: () => void run({ type: 'sign-out-others' }, 'Your other devices may still be signed in', 'Check your connection and try again.', 'Your other iPhones are signed out') },
     ]);
 
   const deleteAccount = () =>
@@ -77,6 +87,7 @@ export function AccountPanel({ snapshot, act, openSignIn }: Props) {
         </View>
       )}
       {signedIn && <Button title="Sign out" kind="secondary" disabled={busy === 'delete-account'} onPress={signOut} />}
+      {signedIn && status !== 'signed-out' && <Button title="Sign out other devices" kind="secondary" busy={busy === 'sign-out-others'} onPress={signOutOthers} />}
       {signedIn && status !== 'signed-out' && <Button title="Delete account" kind="danger" busy={busy === 'delete-account'} onPress={deleteAccount} />}
     </View>
   );
