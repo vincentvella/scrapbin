@@ -3,10 +3,7 @@
   "name": "scrapbin-cloud",
   "main": "index.ts",
   "compatibility_date": "2026-11-01",
-  "routes": [
-    { "pattern": "sync.scrapbin.app", "custom_domain": true },
-    { "pattern": "sync.scrapbin.vellapps.com", "custom_domain": true } // builds before 2027 have this one inside
-  ],
+  "routes": [{ "pattern": "sync.scrapbin.app", "custom_domain": true }],
   // Clerk's Frontend API address (production instance); `bun run cloud` overrides it
   "vars": { "ISSUER": "https://clerk.scrapbin.app" },
   "durable_objects": { "bindings": [{ "name": "INVENTORY", "class_name": "Inventory" }] },
