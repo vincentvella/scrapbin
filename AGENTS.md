@@ -61,7 +61,7 @@ A scan chooses each part's drawing from soldermate's own catalogue (`choicePromp
 
 ## The website
 
-`site/` is scrapbin.app: a home page, `/privacy` and `/support`. `bun run site` (`scripts/build-site.ts`) builds it into `site/dist`, with every picture drawn by soldermate. When the app starts sending, storing or deleting something differently, change `site/privacy.html` and its date too.
+`site/` is scrapbin.app: a home page, `/privacy` and `/support`. `bun run site` (`scripts/build-site.ts`) builds it into `site/dist`, with every picture drawn by soldermate. When the app starts sending, storing or deleting something differently, change `site/privacy.html` and its date too. The page counts and errors it sends PostHog come from `site/layout.html`, as `app: 'scrapbin-site'`.
 
 ## Anonymous usage counts and error reports
 
